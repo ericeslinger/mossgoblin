@@ -2,8 +2,8 @@
 
 A single-user, offline-first notes PWA at mossgoblin.garden, with Claude
 as an editor through MCP. Built on the Angular + Firebase + Cloudflare
-stack playbook and the `house-style` plugin (enabled in
-`.claude/settings.json`); this file outranks both.
+stack playbook and the shared house style (see "House style" below);
+this file holds only what is specific to this repo.
 
 ## Read this first
 
@@ -103,8 +103,7 @@ stack playbook and the `house-style` plugin (enabled in
 
 Hard-wrap at about 75 columns. No em-dashes. Decisions are dated in
 place and never silently re-litigated; to change one, say so and date
-the change. No model identifiers or tooling banners in commits, PR
-bodies or code comments.
+the change.
 
 ## Gates
 
@@ -136,17 +135,8 @@ for anything else.
   so a journey's account reset can stay a whole-emulator wipe.
 - `npm run coverage` and `npm run unused` are reports, never gates
   (2026-12-01, #349); README, Checks, says what each shows.
-- Prose-only changes skip both. A new test suite is wired into a gate in
-  the same change. A new user flow gets a journey in the same PR.
-
-## Where this repo differs from house style
-
-Dated, and deliberate; everything else follows the plugin.
-
-- **Hosting is a Cloudflare Worker**, not Firebase Hosting, and the
-  backend package is `packages/functions` (stack playbook, 2026-10-04).
-- **No CI** (2026-10-05). Rules tests need the emulator, so they run in
-  `npm run e2e` rather than in a CI job.
+- Prose-only changes skip both. A new user flow gets a journey in the
+  same PR.
 
 ## Working with the platform
 
@@ -156,41 +146,32 @@ platform offers instead (Eric, 2026-11-22). Sealed notes, like Worker
 hosting above, are a decision Eric made with eyes open; neither is
 re-raised.
 
-## PRs, review and merging
+## House style
 
-1. **Branch and gate.** Work on a branch; `npm run gate` green before
-   each commit.
-2. **Open the PR** after `npm run e2e` is green. The body states which
-   gates ran, their results, and the head sha they ran on.
-3. **Spawn the review agent** (`.claude/agents/pr-review.md`) with the PR
-   number and wait for its summary comment.
-4. **Answer every comment.** Fix and push, or reply why not. Re-run both
-   gates after any push, then ask the same agent to re-review.
-5. **Merge** with a merge commit only when all hold: the latest summary
-   says approved; every comment is answered; gate and e2e are green on
-   the exact head after the last push (a prose-only change skips both,
-   as under Gates); and main has not moved since. If main moved, merge
-   it in and go back to 4.
-6. **Delete the merged branch** on origin and locally, then **start
-   fresh from main** for the next change. Never stack new work on a
-   merged branch, and never delete a branch with unmerged commits.
+Shipping (PR, review agent, merge) and the general working rules are
+in house-style PRACTICES.md, fetched at session start by the hook in
+`.claude/settings.json`. They are not restated here (2026-12-13; until
+then this file carried its own copy of the loop, which the shared one
+was written from). If PRACTICES.md is not in context and cannot be
+fetched, open PRs but do not merge.
 
-**The coding agent merges; nothing waits for Eric's approval (Eric,
-2026-11-21).** This replaces the house-style rule (Eric, 2026-10-05)
-as it was hardened here, under which a change to `packages/schema`'s
-stored-document schemas, `firestore.rules` or `storage.rules`, a data
-migration, auth or the merge policy itself, or one the reviewer
-flagged, waited for him, and the 2026-11-15 rule that an assigned PR
-was one waiting on him. Every PR that meets step 5 is merged by the
-coding agent, those included. What the old rule protected is kept
-another way: when a merged change touches one of those, or the
-reviewer's summary has a line for Eric to read, the agent says so in a
-comment on the PR at the merge, naming what to look at, so he can read
-it afterwards. PRs are not assigned to Eric to ask for a merge. The
-agent still stops and asks when it cannot go on without a decision
-that is his (a product choice, a setup step only he can do, a change
-it judges too risky to ship unseen), and says why; a push notification
-saying what and where is welcome then.
+The review agent is the shared `house-style:pr-review`. What it checks
+that is particular to this repo is `.claude/review-checklist.md`.
+
+### Where this repo differs from house style
+
+Dated, and deliberate; everything else follows the shared files.
+
+- **Hosting is a Cloudflare Worker**, not Firebase Hosting, and the
+  backend package is `packages/functions` (stack playbook, 2026-10-04).
+- **No CI** (2026-10-05). Rules tests need the emulator, so they run in
+  `npm run e2e` rather than in a CI job.
+
+## After a merge
+
+PRs are not assigned to Eric to ask for a merge (2026-11-21). When the
+agent stops to ask him something, a push notification saying what and
+where is welcome.
 
 **What was merged stays findable (Eric, 2026-11-21).** A long stretch
 of coding and merging buries its own news in the scrollback, so each
@@ -208,14 +189,10 @@ leaving it to the scrollback.
 
 ## Cloud sessions
 
-`.claude/hooks/session-start.sh` runs only when
-`CLAUDE_CODE_REMOTE=true`. It installs Node 22.22.3 (the container's
-22.22.0 is below the Angular CLI minimum), trusts the agent proxy CA
-through `NODE_EXTRA_CA_CERTS`, runs `npm ci`, and links the
-preinstalled Chromium under the revision Playwright expects. Never run
-`playwright install`, and do not run a second `npm ci` while the hook
-is still running. Do not `pkill -f` on broad patterns: it can match and
-kill your own shell.
+The general account (what the setup hook does and why, `gh api` only,
+one e2e run at a time, no `playwright install`, no broad `pkill -f`)
+is the house-style reference `cloud-sessions.md`. What is this repo's
+own: `.claude/hooks/session-start.sh` pins Node 22.22.3.
 
 Run e2e as `flock /tmp/mossgoblin-e2e.lock npm run e2e` (2026-11-15):
 other sessions and agents on the container use the same ports, and two

@@ -1,15 +1,32 @@
 {
   "extraKnownMarketplaces": {
     "ericeslinger": {
-      "source": { "source": "github", "repo": "ericeslinger/claude-skills" }
+      "source": {
+        "source": "github",
+        "repo": "ericeslinger/claude-skills"
+      },
+      "autoUpdate": true
     }
   },
-  "enabledPlugins": { "house-style@ericeslinger": true },
+  "enabledPlugins": {
+    "house-style@ericeslinger": true
+  },
   "hooks": {
     "SessionStart": [
       {
         "hooks": [
-          { "type": "command", "command": "$CLAUDE_PROJECT_DIR/.claude/hooks/session-start.sh" }
+          {
+            "type": "command",
+            "command": "curl -fsSL --max-time 15 https://raw.githubusercontent.com/ericeslinger/claude-skills/main/plugins/house-style/PRACTICES.md || echo 'house-style: PRACTICES.md could not be fetched. Without it this session has no merge authority: open PRs, do not merge, and tell Eric.'"
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "$CLAUDE_PROJECT_DIR/.claude/hooks/session-start.sh"
+          }
         ]
       }
     ]
