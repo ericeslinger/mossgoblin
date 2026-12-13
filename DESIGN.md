@@ -9094,7 +9094,8 @@ deploy` moves the custom domain from the old Worker to the new one,
 and the first deploy after the rename (2026-10-06) deleted the old
 `goblin-mode` Worker; that one-time step is gone from
 `scripts/deploy.sh`.
-Kept on purpose: the GitHub repo name (Eric, 2026-10-06), the Firebase
+The GitHub repo kept the name `goblin-mode` (Eric, 2026-10-06) until
+Eric renamed it `mossgoblin` on 2026-12-13. Kept on purpose: the Firebase
 project, Firestore paths, the connector URL, the `goblin-titles`
 service account (renaming it means new IAM grants), and the
 device-local `goblin.*` keys, so no pending draft is stranded; M5
