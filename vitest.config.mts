@@ -47,6 +47,10 @@ export default defineConfig({
         test: {
           name: 'functions-emulator',
           include: ['packages/functions/src/**/*.emulator.spec.ts'],
+          // Every emulator spec shares stack 0's Firestore emulator and clears
+          // it between tests; running files in parallel starves or collides on
+          // multi-core machines.
+          fileParallelism: false,
           // The Google client libraries look for a GCP metadata server
           // before their first call; off GCP that times out after seconds,
           // which once pushed a test past its 5 s limit, and its late write
