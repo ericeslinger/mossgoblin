@@ -155,8 +155,11 @@ then this file carried its own copy of the loop, which the shared one
 was written from). If PRACTICES.md is not in context and cannot be
 fetched, open PRs but do not merge.
 
-The review agent is the shared `house-style:pr-review`. What it checks
-that is particular to this repo is `.claude/review-checklist.md`.
+The review agent is the shared `house-style:pr-review`. Where that
+agent type is not available (a cloud session without the plugin), give
+a general-purpose subagent the shared brief instead, as PRACTICES.md
+step 3 says. What it checks that is particular to this repo is
+`.claude/review-checklist.md`.
 
 ### Where this repo differs from house style
 
