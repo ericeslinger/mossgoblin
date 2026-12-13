@@ -46,7 +46,8 @@ if grep -q "EMULATOR_ONLY" "$bundle"; then
 fi
 
 stage="$(mktemp -d)"
-trap 'rm -rf "$stage"' EXIT
+log=""
+trap 'rm -rf "$stage" "$log"' EXIT
 mkdir -p "$stage/lib"
 cp "$bundle" "$stage/lib/"
 cp "$manifest" "$stage/package.json"
