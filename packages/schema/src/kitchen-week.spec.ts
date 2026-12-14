@@ -262,6 +262,24 @@ describe('amounts and words', () => {
     });
   });
 
+  // Review of #407: a further amount in a bracket still counts.
+  it('counts a further amount joined inside a bracket, and no other', () => {
+    const lines = [
+      '1 onion (large, plus 1 for garnish)',
+      '1 cup sugar (granulated, plus 2 tablespoons for topping)',
+      '12 ounces pasta (small shells, about 3 cups)',
+    ];
+    const made = lines.map((line, i) =>
+      ING(`i-b${i}`, [line.replace(/^[\d ]+(?:cup|ounces)? ?/, '')], { section: 'Produce' }),
+    );
+    const l = needs([dish('Soup', lines)], { ingredients: [...KITCHEN, ...made] });
+    expect(row(l, 'i-b0')).toMatchObject({ cover: { n: 2 } });
+    // Another unit: each amount as written, never "1 cup" alone.
+    expect(row(l, 'i-b1')).toMatchObject({ measure: '1 cup + more' });
+    // The same amount said another way adds nothing.
+    expect(row(l, 'i-b2')).toMatchObject({ measure: '12 oz' });
+  });
+
   it('says amounts as a list does', () => {
     expect([0.5, 1.5, 2, 0.333, 2.75, 1.2].map(amountWords)).toEqual([
       '1/2',

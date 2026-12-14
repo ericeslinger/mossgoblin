@@ -263,6 +263,29 @@ service cloud.firestore {
         && (!('updatedBy' in data) || (data.updatedBy is string && data.updatedBy in ['user', 'claude']));
     }
 
+    function isValidKitchenSuggestion(data) {
+      return data.keys().hasAll(['about', 'seen', 'state', 'createdAt', 'updatedAt', 'updatedBy'])
+        && data.keys().hasOnly(['v', 'about', 'ingredient', 'recipe', 'item', 'seen', 'same', 'name', 'section', 'proposed', 'why', 'filled', 'web', 'state', 'createdAt', 'updatedAt', 'updatedBy', 'agent'])
+        && (!('v' in data) || (data.v is int && data.v >= 0 && data.v <= 1))
+        && (data.about is string && data.about in ['ingredient', 'line'])
+        && (!('ingredient' in data) || data.ingredient is string)
+        && (!('recipe' in data) || data.recipe is string)
+        && (!('item' in data) || data.item is string)
+        && data.seen is string
+        && (!('same' in data) || data.same is string)
+        && (!('name' in data) || data.name is string)
+        && (!('section' in data) || data.section is string)
+        && (!('proposed' in data) || data.proposed is string)
+        && (!('why' in data) || data.why is string)
+        && (!('filled' in data) || data.filled == true)
+        && (!('web' in data) || data.web == true)
+        && (data.state is string && data.state in ['open', 'taken', 'dismissed', 'none'])
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && (data.updatedBy is string && data.updatedBy in ['user', 'claude'])
+        && (!('agent' in data) || data.agent is string);
+    }
+
     function isValidShare(data) {
       return data.keys().hasAll(['owner', 'noteId', 'kind', 'title', 'body', 'sharedAt', 'updatedAt'])
         && data.keys().hasOnly(['owner', 'noteId', 'kind', 'title', 'body', 'source', 'files', 'sharedAt', 'updatedAt'])
@@ -697,6 +720,30 @@ service cloud.firestore {
         allow read, delete: if isOwner(uid);
         allow create: if isOwner(uid) && isKitchenSettingsRecord(id, request.resource.data);
         allow update: if isOwner(uid) && isKitchenSettingsRecord(id, request.resource.data)
+          && (!('v' in resource.data)
+            || ('v' in request.resource.data && request.resource.data.v >= resource.data.v));
+      }
+
+      // KitchenSuggestion (kitchen), at kitchenSuggestions/{id}.
+      function isKitchenSuggestionRecord(id, data) {
+        return id.matches('k-[A-Za-z0-9_-]{22}')
+          && isValidKitchenSuggestion(data)
+          && (!('ingredient' in data) || (data.ingredient.size() >= 24 && data.ingredient.size() <= 24))
+          && (!('recipe' in data) || (data.recipe.size() >= 1 && data.recipe.size() <= 128))
+          && (!('item' in data) || (data.item.size() <= 1000))
+          && data.seen.size() >= 22 && data.seen.size() <= 22
+          && (!('same' in data) || (data.same.size() >= 24 && data.same.size() <= 24))
+          && (!('name' in data) || (data.name.size() <= 1000))
+          && (!('section' in data) || (data.section.size() <= 1000))
+          && (!('proposed' in data) || (data.proposed.size() <= 1000))
+          && (!('why' in data) || (data.why.size() <= 1000))
+          && (!('agent' in data) || (data.agent.size() >= 1 && data.agent.size() <= 100));
+      }
+
+      match /kitchenSuggestions/{id} {
+        allow read, delete: if isOwner(uid);
+        allow create: if isOwner(uid) && isKitchenSuggestionRecord(id, request.resource.data);
+        allow update: if isOwner(uid) && isKitchenSuggestionRecord(id, request.resource.data)
           && (!('v' in resource.data)
             || ('v' in request.resource.data && request.resource.data.v >= resource.data.v));
       }

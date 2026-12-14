@@ -3,6 +3,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { UNIT_NAMES, alsoCalled, unlinkedName } from '@mossgoblin/schema';
 import { ModulesService } from '../modules/modules.service';
 import { type IngredientRow, IngredientsService } from './ingredients.service';
+import { KitchenSort } from './kitchen-sort';
 import { KitchenTabs } from './kitchen-tabs';
 
 /** Where an ingredient with no section is listed. */
@@ -36,11 +37,12 @@ function numberOf(form: HTMLFormElement, name: string): number | undefined {
  * persistent cache and never waited on. A change made before this
  * device has the key waits on it, said here; one the server refused is
  * set aside and named here with Try again and Discard, never dropped
- * unseen.
+ * unseen. Since 2026-12-14 it has Sort ingredients (KitchenSort), which
+ * asks the server to file the ones with no section.
  */
 @Component({
   selector: 'app-kitchen-ingredients',
-  imports: [KitchenTabs, RouterLink],
+  imports: [KitchenSort, KitchenTabs, RouterLink],
   template: `
     <main class="page">
       <app-kitchen-tabs active="recipes" current="true" heading />
@@ -80,6 +82,7 @@ function numberOf(form: HTMLFormElement, name: string): number | undefined {
         @if (said()) {
           <p class="muted" role="status">{{ said() }}</p>
         }
+        <app-kitchen-sort />
         @if (ingredients.unreadable()) {
           <p class="muted">
             {{ ingredients.unreadable() }} more could not be read on this device yet.

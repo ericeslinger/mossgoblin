@@ -3,7 +3,7 @@ import { noPlanCounts } from '@mossgoblin/schema';
 import { describe, expect, it, vi } from 'vitest';
 import { ToolError } from '../mcp/tools';
 import type { MigrateResult } from '../mcp/tools/migrate-kitchen';
-import { MIGRATE_BUDGET_MS, migrateKitchenFor } from './callables';
+import { MIGRATE_BUDGET_MS, migrateKitchenFor, sortKitchenFor } from './callables';
 
 // The migrateKitchen callable's handler (#392 stage 2c; review of #397,
 // 2026-12-06): who may call it, what it asks for, and how it stops.
@@ -75,5 +75,52 @@ describe('migrateKitchenFor', () => {
     await expect(migrateKitchenFor({ auth: { uid: 'u1' }, data: {} }, tools)).rejects.toMatchObject(
       { code: 'failed-precondition', message: 'Kitchen is off' },
     );
+  });
+});
+
+// The sortKitchen callable's handler (2026-12-14): who may call it, and
+// what it does with no sorter here.
+describe('sortKitchenFor', () => {
+  const counts = {
+    asked: 1,
+    seen: 0,
+    left: 0,
+    filled: 1,
+    offered: 0,
+    quiet: 1,
+    unanswered: 0,
+    dropped: 0,
+    failed: 0,
+  };
+  const sorter = async () => ({ answers: [] });
+
+  it('refuses a call with no one signed in, reading nothing', async () => {
+    const tools = vi.fn();
+    await expect(sortKitchenFor({}, tools, sorter)).rejects.toThrow(HttpsError);
+    expect(tools).not.toHaveBeenCalled();
+  });
+
+  it('asks nothing without a sorter, and runs for the signed-in uid', async () => {
+    const sortKitchen = vi.fn(async () => counts);
+    const tools = vi.fn(() => ({ sortKitchen }));
+    expect(await sortKitchenFor({ auth: { uid: 'u1' } }, tools, null)).toMatchObject({
+      off: 'no sorter',
+      asked: 0,
+    });
+    expect(tools).not.toHaveBeenCalled();
+    expect(await sortKitchenFor({ auth: { uid: 'u1' } }, tools, sorter)).toEqual(counts);
+    expect(tools).toHaveBeenCalledWith('u1');
+    expect(sortKitchen).toHaveBeenCalledWith(sorter);
+  });
+
+  it('says a refusal as failed-precondition', async () => {
+    const tools = () => ({
+      sortKitchen: async () => {
+        throw new ToolError('no');
+      },
+    });
+    await expect(sortKitchenFor({ auth: { uid: 'u1' } }, tools, sorter)).rejects.toMatchObject({
+      code: 'failed-precondition',
+    });
   });
 });

@@ -47,6 +47,7 @@ import {
   recordForm,
   SEALED_FORMS,
   isShareId,
+  SORT_AGENT,
 } from '@mossgoblin/schema';
 import {
   type DocumentReference,
@@ -115,6 +116,12 @@ import {
   suggestChanges,
 } from './tools/organize';
 import { type MigrateArgs, MIGRATION_AGENT, migrateKitchen } from './tools/migrate-kitchen';
+import {
+  type Sorter,
+  sortIngredientsNow,
+  sortKitchenNow,
+  sortRecipeLines,
+} from './tools/kitchen-sort';
 import { type UpdateShoppingArgs, getShoppingList, updateShoppingList } from './tools/shopping';
 import { finishQueued, listQueue } from './tools/queue';
 import { addLines, answerItem, capture, checkItem, uncheckItem } from './tools/lines';
@@ -1183,6 +1190,27 @@ export class NotesTools {
   migrateKitchen(args: MigrateArgs = {}) {
     this.as(MIGRATION_AGENT);
     return migrateKitchen(this.ctx, args);
+  }
+
+  /**
+   * Sorting Kitchen's ingredients (2026-12-14; tools/kitchen-sort.ts).
+   * Not MCP tools: the ingredientSort and weekSort triggers' and the
+   * sortKitchen callable's (kitchen/). Each writes as the agent
+   * Mossgoblin, the server's own name in the change log.
+   */
+  sortIngredients(ids: readonly string[], sorter: Sorter) {
+    this.as(SORT_AGENT);
+    return sortIngredientsNow(this.ctx, sorter, ids);
+  }
+
+  sortRecipeLines(recipeIds: readonly string[], sorter: Sorter) {
+    this.as(SORT_AGENT);
+    return sortRecipeLines(this.ctx, sorter, recipeIds);
+  }
+
+  sortKitchen(sorter: Sorter) {
+    this.as(SORT_AGENT);
+    return sortKitchenNow(this.ctx, sorter);
   }
 
   getMealPlan(args: Parameters<typeof getMealPlan>[1]) {

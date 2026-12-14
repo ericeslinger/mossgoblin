@@ -517,12 +517,31 @@ function lineWant(ing: Ingredient, ratio: number): { want: Want; text: string; u
  * It is added when it is plainly the same item in the same unit; any
  * other further amount is 'unread', so the row shows its amounts as
  * written and never a smaller sum. Undefined when there is none.
+ *
+ * A bracket in the item is read too (2026-12-14, review of #407, once
+ * a comma inside brackets stopped ending the item): "1 onion (large,
+ * plus 1 for garnish)" wants two. There only a number joined by
+ * "plus", "and" or "+" counts, so "(small shells, about 3 cups)", the
+ * same amount said another way, adds nothing, as a bracket never did.
  */
 function furtherAmount(ing: Ingredient): Amount | 'unread' | undefined {
-  const rest = ing.note ?? '';
+  for (const m of ing.item.matchAll(/\(([^()]*)\)/g)) {
+    const inside = furtherIn(ing, m[1] ?? '', true);
+    if (inside !== undefined) return inside;
+  }
+  return furtherIn(ing, ing.note ?? '', false);
+}
+
+/** `furtherAmount` of one stretch of the line; `joinedOnly` for a bracket's. */
+function furtherIn(
+  ing: Ingredient,
+  rest: string,
+  joinedOnly: boolean,
+): Amount | 'unread' | undefined {
   const at = rest.search(/[\d¼½¾⅓⅔⅛]/);
   if (at === -1) return undefined;
   const joined = /(?:^|\s)(?:plus|and|\+)\s*$/i.test(rest.slice(0, at));
+  if (joinedOnly && !joined) return undefined;
   const more = parseIngredient(rest.slice(at));
   const item = more.item.replace(/(?:^|\s+)(?:for|to)\b.*$/i, '').trim();
   const same = !!item && matchKey(item) === matchKey(ing.item);

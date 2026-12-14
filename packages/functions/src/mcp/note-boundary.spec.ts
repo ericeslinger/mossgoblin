@@ -836,6 +836,8 @@ describe('the note text boundary', () => {
       'feed-view.ts',
       'habits.ts',
       'ingredient.ts',
+      // Sorting ingredients (2026-12-14): records and recipes read, through the seam.
+      'kitchen-sort.ts',
       'kitchen.ts',
       'lines.ts',
       'migrate-kitchen.ts',

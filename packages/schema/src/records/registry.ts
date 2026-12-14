@@ -13,7 +13,8 @@
 // (#324), without changing a stored byte: their ids, their fields, the
 // sealed answer under each day and the per-day checks are what they
 // were. Kitchen's ingredients and recipe meta followed (stage 2b of
-// #392, 2026-12-05); its weeks at stage 4 (2026-12-06).
+// #392, 2026-12-05); its weeks at stage 4 (2026-12-06); the suggestions
+// from sorting its ingredients on 2026-12-14.
 import {
   HABIT_ANSWER_STORED_MAX,
   HABIT_CHOICES_MAX,
@@ -57,6 +58,7 @@ import {
   WEEK_WORDS_STORED_MAX,
 } from '../kitchen-week';
 import { PLAN_MOVED } from '../week-plan';
+import { KitchenSuggestion, SUGGESTION_ID_BODY, SUGGESTION_RECIPE_MAX } from '../kitchen-sort';
 import { type RecordDef, SEALED_STAND_IN, defineRecord, isCollectionHome } from './def';
 
 /** HABIT_ID without its anchors, as an id pattern is written. */
@@ -539,6 +541,84 @@ export const KitchenSettingsDef = defineRecord({
   }),
 });
 
+/**
+ * A suggestion from sorting Kitchen's ingredients (Eric, 2026-12-14;
+ * kitchen-sort.ts): about one ingredient or one recipe line no
+ * ingredient is, at an id derived from the subject. Its words are
+ * sealed; ids, the digest of the words it was made from, flags and its
+ * state plain. The server writes it; stage 2's app answers it (taken,
+ * dismissed) with one merge.
+ */
+export const KitchenSuggestionDef = defineRecord({
+  name: 'KitchenSuggestion',
+  module: 'kitchen',
+  home: { collection: 'kitchenSuggestions', id: { pattern: SUGGESTION_ID_BODY } },
+  schema: KitchenSuggestion,
+  version: 1,
+  upgrade: { 0: (old) => old },
+  sealed: ['item', 'name', 'section', 'proposed', 'why'],
+  bounds: {
+    ingredient: { min: 24, max: 24 },
+    recipe: { min: 1, max: SUGGESTION_RECIPE_MAX },
+    item: { max: INGREDIENT_TEXT_STORED_MAX },
+    seen: { min: 22, max: 22 },
+    same: { min: 24, max: 24 },
+    name: { max: INGREDIENT_TEXT_STORED_MAX },
+    section: { max: INGREDIENT_TEXT_STORED_MAX },
+    proposed: { max: INGREDIENT_TEXT_STORED_MAX },
+    why: { max: INGREDIENT_TEXT_STORED_MAX },
+    agent: { min: 1, max: 100 },
+  },
+  example: (now) => ({
+    id: 'k-' + 'A'.repeat(22),
+    data: {
+      v: 1,
+      about: 'line',
+      recipe: 'r1',
+      item: SEALED_STAND_IN,
+      seen: 'S'.repeat(22),
+      same: EXAMPLE_INGREDIENT,
+      name: SEALED_STAND_IN,
+      section: SEALED_STAND_IN,
+      proposed: SEALED_STAND_IN,
+      why: SEALED_STAND_IN,
+      web: true,
+      state: 'open',
+      createdAt: now(),
+      updatedAt: now(),
+      updatedBy: 'claude',
+      agent: 'Mossgoblin',
+    },
+  }),
+  // Every field at its bound, as the server writes one, then Eric's answer.
+  worstCase: (now) => ({
+    id: 'k-' + 'z'.repeat(22),
+    writes: [
+      {
+        v: 1,
+        about: 'ingredient',
+        ingredient: EXAMPLE_INGREDIENT,
+        recipe: 'r'.repeat(SUGGESTION_RECIPE_MAX),
+        item: sealedAt(INGREDIENT_TEXT_STORED_MAX),
+        seen: 'S'.repeat(22),
+        same: 'i-' + 'B'.repeat(22),
+        name: sealedAt(INGREDIENT_TEXT_STORED_MAX),
+        section: sealedAt(INGREDIENT_TEXT_STORED_MAX),
+        proposed: sealedAt(INGREDIENT_TEXT_STORED_MAX),
+        why: sealedAt(INGREDIENT_TEXT_STORED_MAX),
+        filled: true,
+        web: true,
+        state: 'open',
+        createdAt: now(),
+        updatedAt: now(),
+        updatedBy: 'claude',
+        agent: 'a'.repeat(100),
+      },
+      { state: 'dismissed', updatedAt: now(), updatedBy: 'user' },
+    ],
+  }),
+});
+
 /** Every registered record, in the order the rules give them. */
 export const RECORDS: readonly RecordDef[] = [
   HabitDef,
@@ -549,6 +629,7 @@ export const RECORDS: readonly RecordDef[] = [
   PantryMetaDef,
   KitchenWeekDef,
   KitchenSettingsDef,
+  KitchenSuggestionDef,
 ];
 
 /** The registered record kept in `collection`, if any. */
