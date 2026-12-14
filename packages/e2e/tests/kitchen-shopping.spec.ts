@@ -13,6 +13,11 @@ import { OWNER } from '../src/personas';
 // never bought, and salt, always on hand, are on no list. Don't need
 // and Need it, an item of his added through the form, and a section
 // moved up all hold through get_shopping_list and a reload.
+// Since 2026-12-14 (a list to shop from, one hand, glancing): a row is
+// its tick and More, which opens under it with the dishes, Don't need
+// and Every week and closes with Escape; Bought and Not needed fold
+// away at the foot, closed until opened and then remembered on the
+// device; sections move in Reorder sections, not on their headings.
 
 async function noSeriousViolations(page: Page): Promise<void> {
   const { violations } = await new AxeBuilder({ page })
@@ -110,20 +115,55 @@ test('Shopping sums the week by the dozen, under his sections', async ({ page })
   expect(words).not.toContain('water');
   expect(words).not.toContain('salt');
 
-  // Which dishes want the eggs: a disclosure, closed until asked.
-  const dishes = list.getByRole('button', { name: 'Which dishes want dozen eggs' });
-  await expect(dishes).toHaveAttribute('aria-expanded', 'false');
+  // Which dishes want the eggs: in the row's More, closed until asked;
+  // no other row's actions show.
+  await expect(list.getByRole('button', { name: /^Don't need/ })).toHaveCount(0);
+  const more = list.getByRole('button', { name: 'More for dozen eggs' });
+  await expect(more).toHaveAttribute('aria-expanded', 'false');
   await expect(list.getByText(/^4 eggs/)).toBeHidden();
-  await dishes.click();
-  await expect(dishes).toHaveAttribute('aria-expanded', 'true');
-  await expect(list.getByText(/^4 eggs/)).toBeVisible();
-  await expect(list.getByText(/^3 eggs/)).toBeVisible();
+  await more.click();
+  await expect(more).toHaveAttribute('aria-expanded', 'true');
+  const acts = list.getByRole('group', { name: 'More for dozen eggs' });
+  await expect(acts.getByText(/^4 eggs/)).toBeVisible();
+  await expect(acts.getByText(/^3 eggs/)).toBeVisible();
+  await expect(acts.getByRole('button', { name: "Don't need dozen eggs" })).toBeVisible();
+  await expect(acts.getByRole('button', { name: 'Every week: dozen eggs' })).toBeVisible();
   await noSeriousViolations(page);
+  // Escape closes it, focus back on More.
+  await acts.getByRole('button', { name: "Don't need dozen eggs" }).focus();
+  await page.keyboard.press('Escape');
+  await expect(more).toHaveAttribute('aria-expanded', 'false');
+  await expect(more).toBeFocused();
+  await expect(list.getByText(/^4 eggs/)).toBeHidden();
 
-  // A dozen bought; then the quiche is planned, wanting six more.
+  // A dozen bought: it folds into Bought, closed, Done shopping beside
+  // it; opened, the eggs are there, ticked, and it stays open after a
+  // reload on this device.
   await dairy.getByRole('checkbox', { name: 'dozen eggs', exact: true }).check();
-  await expect(list.getByRole('list', { name: 'Got it' })).toContainText('dozen eggs');
+  const fold = list.getByRole('button', { name: 'Bought (1)' });
+  await expect(fold).toHaveAttribute('aria-expanded', 'false');
+  await expect(list.getByRole('list', { name: 'Bought' })).toBeHidden();
+  await expect(list.getByRole('button', { name: 'Done shopping' })).toBeVisible();
+  await fold.click();
+  await expect(fold).toHaveAttribute('aria-expanded', 'true');
+  const bought = list.getByRole('list', { name: 'Bought' });
+  await expect(bought.getByRole('checkbox', { name: 'dozen eggs', exact: true })).toBeChecked();
+  await noSeriousViolations(page);
   await letItSave(page);
+  await page.reload();
+  await expect(list.getByRole('button', { name: 'Bought (1)' })).toHaveAttribute(
+    'aria-expanded',
+    'true',
+    { timeout: 15_000 },
+  );
+  // A tick undone there puts the eggs back on the list, and again.
+  await bought.getByRole('checkbox', { name: 'dozen eggs', exact: true }).uncheck();
+  await expect(dairy.getByRole('checkbox', { name: 'dozen eggs', exact: true })).not.toBeChecked();
+  await expect(list.getByRole('button', { name: /^Bought/ })).toHaveCount(0);
+  await dairy.getByRole('checkbox', { name: 'dozen eggs', exact: true }).check();
+  await expect(bought).toContainText('dozen eggs');
+  await letItSave(page);
+  // Then the quiche is planned, wanting six more.
   await call('plan_meal', { date: today(), meal: 'dinner', slot: '[[Quiche]]' });
   await expect(dairy.getByRole('checkbox', { name: '2 dozen eggs', exact: true })).toBeVisible({
     timeout: 15_000,
@@ -136,13 +176,21 @@ test('Shopping sums the week by the dozen, under his sections', async ({ page })
   expect(eggs).toMatchObject({ state: 'open', more: true });
   expect(eggs?.reopened?.join(' ')).toContain('Quiche');
 
-  // Don't need the flour this week, then need it after all: one button
-  // whose label changes, keeping focus.
+  // Don't need the flour this week, from its More: it leaves To sort,
+  // its only row, for Not needed, focus going to the heading before;
+  // then need it after all, focus back on its box. The fold,
+  // remembered open, says so.
   const sort = list.getByRole('list', { name: 'To sort' });
+  await sort.getByRole('button', { name: 'More for 2 cups flour' }).click();
   await sort.getByRole('button', { name: "Don't need 2 cups flour" }).click();
-  const needIt = sort.getByRole('button', { name: 'Need 2 cups flour after all' });
-  await expect(needIt).toBeFocused();
-  await expect(sort.getByRole('checkbox', { name: '2 cups flour' })).toBeDisabled();
+  await expect(list.getByRole('checkbox', { name: '2 cups flour' })).toHaveCount(0);
+  await expect(list.getByRole('heading', { name: 'Dairy', exact: true })).toBeFocused();
+  const notNeeded = list.getByRole('button', { name: 'Not needed (1)' });
+  await expect(notNeeded).toHaveAttribute('aria-expanded', 'true');
+  const needIt = list
+    .getByRole('list', { name: 'Not needed' })
+    .getByRole('button', { name: 'Need 2 cups flour after all' });
+  await expect(needIt).toBeVisible();
   await letItSave(page);
   const flour = async () =>
     ((await call('get_shopping_list', {})) as Week).sections
@@ -150,7 +198,8 @@ test('Shopping sums the week by the dozen, under his sections', async ({ page })
       .find((r) => r.words === '2 cups flour')?.state;
   await expect.poll(flour, { timeout: 15_000 }).toBe('skipped');
   await needIt.click();
-  await expect(sort.getByRole('button', { name: "Don't need 2 cups flour" })).toBeFocused();
+  await expect(sort.getByRole('checkbox', { name: '2 cups flour' })).toBeFocused();
+  await expect(list.getByRole('list', { name: 'Not needed' })).toHaveCount(0);
   await letItSave(page);
   await expect.poll(flour, { timeout: 15_000 }).toBe('open');
 
@@ -170,8 +219,21 @@ test('Shopping sums the week by the dozen, under his sections', async ({ page })
     )
     .toEqual(['birthday candles (own)']);
 
-  // Party moved above Dairy, kept after a reload; To sort stays last.
-  await list.getByRole('button', { name: 'Move Party up' }).click();
+  // Party moved above Dairy in Reorder sections, kept after a reload;
+  // To sort stays last and is not in it. The headings carry no buttons.
+  await expect(list.getByRole('button', { name: /^Move / })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Reorder sections' }).click();
+  const reorder = page.getByRole('region', { name: 'Reorder sections' });
+  await expect(page.getByRole('heading', { name: 'Reorder sections' })).toBeFocused();
+  await expect(reorder.getByRole('button', { name: 'Move To sort up' })).toHaveCount(0);
+  await expect(reorder.getByRole('button', { name: 'Move Dairy up' })).toBeDisabled();
+  await reorder.getByRole('button', { name: 'Move Party up' }).click();
+  // At the top its Up is disabled: focus is on its Down.
+  await expect(reorder.getByRole('button', { name: 'Move Party down' })).toBeFocused();
+  await expect(reorder.getByRole('listitem').first()).toContainText('Party');
+  await noSeriousViolations(page);
+  await reorder.getByRole('button', { name: 'Done', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Reorder sections' })).toBeFocused();
   await letItSave(page);
   await page.reload();
   const heads = page.getByRole('region', { name: 'List' }).getByRole('heading', { level: 2 });

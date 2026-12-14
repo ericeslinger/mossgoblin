@@ -182,6 +182,7 @@ test('On hand and the grocery list move, and Kitchen reads them there', async ({
   // The milk, a staple, is on the list as every week's, its star gone.
   await expect(list.getByRole('list', { name: 'To sort' })).toContainText('milk');
   await expect(list).not.toContainText('★');
+  await list.getByRole('button', { name: 'More for milk' }).click();
   await expect(list.getByRole('button', { name: 'Every week: milk' })).toHaveAttribute(
     'aria-pressed',
     'true',
@@ -209,12 +210,13 @@ test('On hand and the grocery list move, and Kitchen reads them there', async ({
     )
     .toBe(true);
 
-  // A tick sinks the flour to Got it; Done shopping makes it had and
-  // clears the list's ticks; Undo puts the tick back.
+  // A tick sinks the flour to Bought (opened here); Done shopping makes
+  // it had and clears the list's ticks; Undo puts the tick back.
   await list.getByRole('checkbox', { name: '2 cups flour' }).check();
-  await expect(list.getByRole('list', { name: 'Got it' })).toContainText('2 cups flour');
+  await list.getByRole('button', { name: 'Bought (1)' }).click();
+  await expect(list.getByRole('list', { name: 'Bought' })).toContainText('2 cups flour');
   await list.getByRole('button', { name: 'Done shopping' }).click();
-  await expect(list.getByRole('list', { name: 'Got it' })).toHaveCount(0);
+  await expect(list.getByRole('list', { name: 'Bought' })).toHaveCount(0);
   await letItSave(page);
   await expect
     .poll(
@@ -224,7 +226,7 @@ test('On hand and the grocery list move, and Kitchen reads them there', async ({
     )
     .toBe('have');
   await list.getByRole('button', { name: 'Undo' }).click();
-  await expect(list.getByRole('list', { name: 'Got it' })).toContainText('2 cups flour');
+  await expect(list.getByRole('list', { name: 'Bought' })).toContainText('2 cups flour');
   await letItSave(page);
   await expect
     .poll(
