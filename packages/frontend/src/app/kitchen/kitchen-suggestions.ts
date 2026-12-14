@@ -1,4 +1,13 @@
-import { Component, ElementRef, Injector, afterNextRender, inject, signal } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  Injector,
+  afterNextRender,
+  effect,
+  inject,
+  signal,
+  untracked,
+} from '@angular/core';
 import { plainText } from '@mossgoblin/editor/grammar';
 import { NotesService } from '../notes/notes.service';
 import { IngredientsService } from './ingredients.service';
@@ -154,6 +163,19 @@ export class KitchenSuggestions {
   /** The merge waiting on its confirmation, by suggestion id. */
   protected readonly confirming = signal<string | undefined>(undefined);
   private refocus?: ReturnType<typeof setTimeout>;
+  private known = new Set<string>();
+
+  constructor() {
+    // What the last answer did is said until a suggestion arrives that
+    // was not there: under a new row it would read as being about it
+    // (UI review of #410, 2026-12-14).
+    effect(() => {
+      const ids = this.suggestions.shown().map((s) => s.id);
+      const fresh = ids.some((id) => !this.known.has(id));
+      this.known = new Set(ids);
+      if (fresh) untracked(() => this.said.set(''));
+    });
+  }
 
   /** An ingredient's first name, by id. */
   protected nameOf(id: string): string {
@@ -173,7 +195,12 @@ export class KitchenSuggestions {
       case 'merge':
         return { subject, rest: ` is the same as your ${this.nameOf(s.keep)}.` };
       case 'also':
-        return { subject, rest: `${inRecipe} is your ${this.nameOf(s.ingredient)}.` };
+        // Says what Accept keeps, which can differ from the line shown
+        // (UI review of #410, 2026-12-14).
+        return {
+          subject,
+          rest: `${inRecipe} is your ${this.nameOf(s.ingredient)}: "${s.name}" becomes another name for it.`,
+        };
       case 'add':
         return {
           subject,

@@ -703,9 +703,13 @@ export function shownSuggestion(
   const r = resolveItem(item, ings.index);
   if (r.ingredient && r.how !== 'probably') return undefined;
   const plain = squash(unlinkedName(r.item || item));
-  if (!plain) return undefined;
+  // A name too long to keep could never be accepted (review of #410).
+  if (!plain || plain.length > INGREDIENT_NAME_MAX) return undefined;
   const line = { ...base, item, ...(v.recipe ? { recipe: v.recipe } : {}) };
   const keep = find(v.same);
+  // Said to be an ingredient that is gone (merged away, deleted): passed
+  // over, never turned into an offer of a new one (review of #410).
+  if (v.same !== undefined && !keep) return undefined;
   if (keep) {
     if (owner(plain) !== undefined || keep.names.length >= INGREDIENT_NAMES_MAX) return undefined;
     return { ...line, newSection: false, act: 'also', ingredient: keep.id, name: plain };

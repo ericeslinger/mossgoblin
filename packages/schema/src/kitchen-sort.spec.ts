@@ -564,6 +564,24 @@ describe('an open suggestion as shown (stage 2)', () => {
     ).toBeUndefined();
   });
 
+  // Review of #410 (2026-12-14).
+  it('passes over a line said to be an ingredient that is gone, or too long to name', () => {
+    const line = (over: Record<string, unknown>) =>
+      rec('k-' + 'N'.repeat(22), {
+        about: 'line',
+        recipe: 'r1',
+        item: '3 fresh eggs',
+        seen: seenOf(['fresh eggs']),
+        ...over,
+      });
+    expect(shownSuggestion(line({ same: EGGS }), ings, seenOf)).toMatchObject({ act: 'also' });
+    const gone = 'i-' + 'G'.repeat(22);
+    expect(shownSuggestion(line({ same: gone, section: 'Dairy' }), ings, seenOf)).toBeUndefined();
+    const long = 'very '.repeat(25) + 'fresh eggs';
+    expect(shownSuggestion(line({ item: `3 ${long}`, same: EGGS }), ings, seenOf)).toBeUndefined();
+    expect(shownSuggestion(line({ item: `3 ${long}` }), ings, seenOf)).toBeUndefined();
+  });
+
   it('says which ingredient a line is, or makes one for it', () => {
     const line = (over: Record<string, unknown>) =>
       rec('k-' + 'N'.repeat(22), {

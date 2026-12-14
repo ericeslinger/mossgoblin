@@ -3664,9 +3664,11 @@ then Accept, and Dismiss as a quiet button, each named by the subject.
   asked about with (the server asks again about new names); a line
   some ingredient now surely is, by name (a recipe's pin is read by
   neither the screen nor the tool here, being one recipe's); an offer
-  that no longer applies (the ingredient named is gone, a name another
-  ingredient has, a new section for one that has a section now); and
-  one with nothing left to offer. When an offer of the same comes with
+  that no longer applies (the ingredient named is gone, for a line too,
+  which is never turned into an offer of a new ingredient; a name
+  another ingredient has, or one longer than a name may be; a new
+  section for one that has a section now); and one with nothing left
+  to offer. When an offer of the same comes with
   a name or a section, Accept merges only: the subject goes.
 - *Assistants read it with `list_kitchen_suggestions`*, a new tool
   rather than a field on `get_pantry`, which is what is on hand, or
@@ -3674,11 +3676,15 @@ then Accept, and Dismiss as a quiet button, each named by the subject.
   about the ingredients themselves, and no read lists those. It is read
   only, the same check as the screen, the open ones in words (an
   ingredient by its first name, a line as written with its recipe's id
-  and title). Every one about an ingredient carries `fromWeb`, and a
-  line's where `web` says so: `web` is set only for a recipe's line,
-  an ingredient's names can be an imported recipe's words with nothing
+  and title). Every one carries `fromWeb`. One about an ingredient,
+  because its names can be an imported recipe's words with nothing
   recording which, and the model's `why` and `proposed` come from them
-  (review of #409, 2026-12-14). No tool accepts or dismisses one;
+  (review of #409, 2026-12-14); a line's, whatever `web` says, because
+  the model that wrote its name, section and reason read the other
+  names and lines of the same call, some of them a page's (review of
+  #410, 2026-12-14, going further than #409's "where `web` says so").
+  The label's words say which case it is. No tool accepts or dismisses
+  one;
   INSTRUCTIONS and garden-this say to act on one Eric asks about with
   `update_ingredient` or `merge_ingredients`, after which it no longer
   applies and is not listed.
@@ -8392,7 +8398,7 @@ it, one backticked tool name per row.
 | `update_shopping_list` | Acts on the computed list as the Shopping screen does: `add` his own items (text, optional section), `tick`, `untick`, `skip`, `need`, `want`, and `done` (Done shopping: bought rows go on hand and leave the list with his done items); rows by key, words or an ingredient's name; never changes a recipe, the plan or a note; refused before the move (#392 stage 4a, 2026-12-06); Kitchen only | The computed list |
 | `update_ingredient` | Sets an ingredient's buying facts by any of its names, making it when none has the name: other names, section, how it is sold, what it is bought as, never bought, always on hand (#392 stage 2b, 2026-12-05), `weekly`, on every week's grocery list (the old list's ★ staple; review of #399, 2026-12-06); Kitchen only | Ingredients, The computed list |
 | `merge_ingredients` | Folds ingredient `gone` into `keep`, each by any of its names, as the app's Ingredients, Merge does: keep takes gone's names and each fact it lacks, answers for gone in recipes, an ingredient bought as gone is bought as keep, and gone is removed, in one transaction; no Put back (2026-12-07); Kitchen only | Ingredients, Merging two ingredients |
-| `list_kitchen_suggestions` | The open suggestions Kitchen's sorting kept about his ingredients that still apply, in words: an ingredient the same as another (`same`), a cleaner name or a new section for one (`rename`, with `why`), a recipe line that is one of his (`same`, `also` the name it would add) or a new one (`new`, its `names` and `section`); each about an ingredient labelled `fromWeb`, a line's where its recipe was imported; read only, no tool answers one (2026-12-14); Kitchen only | Sorting ingredients |
+| `list_kitchen_suggestions` | The open suggestions Kitchen's sorting kept about his ingredients that still apply, in words: an ingredient the same as another (`same`), a cleaner name or a new section for one (`rename`, with `why`), a recipe line that is one of his (`same`, `also` the name it would add) or a new one (`new`, its `names` and `section`); each labelled `fromWeb`; read only, no tool answers one (2026-12-14); Kitchen only | Sorting ingredients |
 | `suggest_recipes` | Recipes not made in the week before a date, ranked by what is on hand then by how long since made, each with what would need buying; Kitchen only | Suggestions (#132) |
 | `update_note` | Replaces a note's text; `add_lines` is preferred for lists; renames any note when Eric asks, his own title too (2026-11-15); Instructions for Claude, a template's or any note's that takes them; `dismissImport` clears a failed recipe import (2026-11-15); `ingredients` pins a recipe's lines to ingredients in its meta, its text untouched (#392 stage 2b, 2026-12-05); on an old meal plan note once the plan has moved, refuses all but `archived` (#392 stage 4b, 2026-12-06) | Safe co-editing (#37), Templates (#111), Document modes (#231), MCP server, Importing a recipe (#128), Ingredients |
 | `list_concepts` | Concepts with type, other names and link counts | Organize tools (#34) |

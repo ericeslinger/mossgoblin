@@ -117,9 +117,12 @@ test('Sort ingredients files one with no section, and a new one is filed on its 
   await page.getByRole('button', { name: 'Sort ingredients' }).click();
   await expect(said(page, /Nothing new to sort|Looked at/)).toBeVisible({ timeout: 60_000 });
   const fresh = suggestions.getByRole('listitem').filter({ hasText: '3 fresh eggs' });
-  await expect(fresh).toContainText('3 fresh eggs in Omelette is your eggs.', {
-    timeout: 30_000,
-  });
+  await expect(fresh).toContainText(
+    '3 fresh eggs in Omelette is your eggs: "fresh eggs" becomes another name for it.',
+    {
+      timeout: 30_000,
+    },
+  );
   await fresh.getByRole('button', { name: 'Dismiss: 3 fresh eggs' }).click();
   await expect(said(page, 'Dismissed the suggestion for 3 fresh eggs.')).toBeVisible();
   await expect(suggestions).toHaveCount(0);

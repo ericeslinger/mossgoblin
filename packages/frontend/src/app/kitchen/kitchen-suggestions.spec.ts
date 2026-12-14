@@ -119,7 +119,8 @@ describe('KitchenSuggestions', () => {
       'large eggs is the same as your eggs.',
       '(about 5 ounces) yellow cornmeal could be called yellow cornmeal, the old name kept ' +
         'as another; it could go under a new section, Grains. Cornmeal is ground corn.',
-      '½ teaspoon fennel seeds in Dal is your fennel seed.',
+      '½ teaspoon fennel seeds in Dal is your fennel seed: "fennel seeds" becomes another name ' +
+        'for it.',
       // A recipe this device cannot find is left unsaid.
       '2 tsp garam masala could be a new ingredient, garam masala, under Spices.',
     ]);

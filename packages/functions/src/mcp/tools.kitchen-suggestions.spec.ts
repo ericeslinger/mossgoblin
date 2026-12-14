@@ -4,7 +4,11 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { type Store, fakeDb } from '../testing/fake-firestore';
 import { TEST_KEY, testKeyFor } from '../testing/test-key';
 import { NotesTools } from './tools';
-import { INGREDIENT_SUGGESTION_WEB, LINE_SUGGESTION_WEB } from './tools/kitchen-suggestions';
+import {
+  INGREDIENT_SUGGESTION_WEB,
+  LINE_SUGGESTION_WEB,
+  OWN_LINE_SUGGESTION_WEB,
+} from './tools/kitchen-suggestions';
 
 // list_kitchen_suggestions (Sorting ingredients, stage 2, 2026-12-14):
 // the open suggestions that still apply, in words, every one about an
@@ -135,15 +139,13 @@ describe('list_kitchen_suggestions', () => {
           offer: 'new',
           names: ['garam masala'],
           section: 'Spices',
+          fromWeb: OWN_LINE_SUGGESTION_WEB,
         },
       ]),
     );
     expect(suggestions).toHaveLength(4);
-    // Every one about an ingredient is labelled; a line only from an imported recipe.
-    for (const s of suggestions) {
-      if (s.about === 'ingredient') expect(s.fromWeb).toBe(INGREDIENT_SUGGESTION_WEB);
-    }
-    expect(suggestions.find((s) => s.line === '2 tsp garam masala')).not.toHaveProperty('fromWeb');
+    // Every one is labelled, a line of his own recipe too (review of #410).
+    for (const s of suggestions) expect(s.fromWeb).toBeTruthy();
   });
 
   it('passes over one answered, or one that no longer applies', async () => {
