@@ -838,6 +838,8 @@ describe('the note text boundary', () => {
       'ingredient.ts',
       // Sorting ingredients (2026-12-14): records and recipes read, through the seam.
       'kitchen-sort.ts',
+      // list_kitchen_suggestions (2026-12-14): records and recipe titles, through the seam.
+      'kitchen-suggestions.ts',
       'kitchen.ts',
       'lines.ts',
       'migrate-kitchen.ts',

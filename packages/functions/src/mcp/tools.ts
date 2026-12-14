@@ -122,6 +122,7 @@ import {
   sortKitchenNow,
   sortRecipeLines,
 } from './tools/kitchen-sort';
+import { listKitchenSuggestions } from './tools/kitchen-suggestions';
 import { type UpdateShoppingArgs, getShoppingList, updateShoppingList } from './tools/shopping';
 import { finishQueued, listQueue } from './tools/queue';
 import { addLines, answerItem, capture, checkItem, uncheckItem } from './tools/lines';
@@ -1254,6 +1255,11 @@ export class NotesTools {
   /** One ingredient merged into another (2026-12-07): tools/ingredient.ts. */
   mergeIngredients(args: MergeIngredientsArgs) {
     return mergeIngredients(this.ctx, args);
+  }
+
+  /** The open suggestions from sorting ingredients (2026-12-14): tools/kitchen-suggestions.ts. */
+  listKitchenSuggestions(_args: object = {}) {
+    return listKitchenSuggestions(this.ctx, _args);
   }
 
   // Habits (#324; DESIGN.md, Habits) and reminders: their tools are in

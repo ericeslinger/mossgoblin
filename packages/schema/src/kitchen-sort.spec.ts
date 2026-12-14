@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   KitchenSuggestion,
+  type KitchenSuggestionValue,
   SORT_BATCH_MAX,
   SORT_OTHER,
   SORT_SEEN,
@@ -11,12 +12,15 @@ import {
   cleanSortName,
   readSortReply,
   recipeWorded,
+  shownSuggestion,
+  shownSuggestions,
   sortMessage,
   sortOutcome,
   sortRequest,
   sortSeen,
   suggestionId,
 } from './kitchen-sort';
+import { namesIndex } from './ingredients';
 import { SEALED_STAND_IN, recordDefProblems } from './records/def';
 import { KitchenSuggestionDef } from './records/registry';
 import { newDataKey } from './sealed';
@@ -458,5 +462,183 @@ describe('what an answer comes to', () => {
       seen: 'T'.repeat(22),
       state: 'none',
     });
+  });
+});
+
+describe('an open suggestion as shown (stage 2)', () => {
+  const key = newDataKey();
+  const seenOf = (names: readonly string[]) => sortSeen(key, names);
+  const LARGE = 'i-' + 'L'.repeat(22);
+  const CORN = 'i-' + 'C'.repeat(22);
+  const at = { seconds: 1, nanoseconds: 0 };
+  const list = [
+    { id: EGGS, names: ['eggs'], section: 'Dairy' },
+    { id: LARGE, names: ['large eggs'] },
+    { id: CORN, names: ['(about 5 ounces) yellow cornmeal'] },
+    { id: FENNEL, names: ['fennel seed'], section: 'Spices' },
+  ];
+  const ings = { list, index: namesIndex(list) };
+  const rec = (id: string, over: Record<string, unknown>) => ({
+    id,
+    // Opened, as a reader holds it: words in the clear.
+    value: {
+      v: 1,
+      state: 'open',
+      createdAt: at,
+      updatedAt: at,
+      updatedBy: 'claude',
+      ...over,
+    } as KitchenSuggestionValue,
+  });
+  const about = (ing: string, names: readonly string[], over: Record<string, unknown>) =>
+    rec(`k-${ing.slice(2)}`, {
+      about: 'ingredient',
+      ingredient: ing,
+      seen: seenOf(names),
+      ...over,
+    });
+
+  it('offers a merge into the ingredient it is the same as', () => {
+    expect(shownSuggestion(about(LARGE, ['large eggs'], { same: EGGS }), ings, seenOf)).toEqual({
+      id: `k-${LARGE.slice(2)}`,
+      about: 'ingredient',
+      subject: LARGE,
+      web: false,
+      newSection: false,
+      act: 'merge',
+      keep: EGGS,
+      gone: LARGE,
+    });
+  });
+
+  it('puts a cleaner name first, and a new section only while there is none', () => {
+    const r = about(CORN, ['(about 5 ounces) yellow cornmeal'], {
+      name: 'yellow cornmeal',
+      proposed: 'Grains',
+      why: 'Cornmeal is a grain.',
+    });
+    expect(shownSuggestion(r, ings, seenOf)).toMatchObject({
+      act: 'rename',
+      ingredient: CORN,
+      names: ['yellow cornmeal', '(about 5 ounces) yellow cornmeal'],
+      section: 'Grains',
+      newSection: true,
+      why: 'Cornmeal is a grain.',
+    });
+    const filed = { list: list.map((i) => (i.id === CORN ? { ...i, section: 'Baking' } : i)) };
+    const shown = shownSuggestion(r, { ...filed, index: namesIndex(filed.list) }, seenOf);
+    expect(shown).toMatchObject({
+      act: 'rename',
+      names: ['yellow cornmeal', '(about 5 ounces) yellow cornmeal'],
+    });
+    expect(shown).not.toHaveProperty('section');
+  });
+
+  it('passes over what no longer applies', () => {
+    // Not open; answered.
+    expect(
+      shownSuggestion(
+        about(LARGE, ['large eggs'], { same: EGGS, state: 'dismissed' }),
+        ings,
+        seenOf,
+      ),
+    ).toBeUndefined();
+    // Its ingredient gone, merged away or deleted.
+    const gone = 'i-' + 'G'.repeat(22);
+    expect(shownSuggestion(about(gone, ['gone'], { same: EGGS }), ings, seenOf)).toBeUndefined();
+    // Its names changed since it was asked about.
+    expect(
+      shownSuggestion(about(LARGE, ['big eggs'], { same: EGGS }), ings, seenOf),
+    ).toBeUndefined();
+    // The same as one that is gone, and nothing else offered.
+    expect(
+      shownSuggestion(about(LARGE, ['large eggs'], { same: gone }), ings, seenOf),
+    ).toBeUndefined();
+    // A name another ingredient has.
+    expect(
+      shownSuggestion(about(LARGE, ['large eggs'], { name: 'eggs' }), ings, seenOf),
+    ).toBeUndefined();
+    // A new section for one that has a section.
+    expect(
+      shownSuggestion(about(EGGS, ['eggs'], { proposed: 'Eggs and milk' }), ings, seenOf),
+    ).toBeUndefined();
+  });
+
+  // Review of #410 (2026-12-14).
+  it('passes over a line said to be an ingredient that is gone, or too long to name', () => {
+    const line = (over: Record<string, unknown>) =>
+      rec('k-' + 'N'.repeat(22), {
+        about: 'line',
+        recipe: 'r1',
+        item: '3 fresh eggs',
+        seen: seenOf(['fresh eggs']),
+        ...over,
+      });
+    expect(shownSuggestion(line({ same: EGGS }), ings, seenOf)).toMatchObject({ act: 'also' });
+    const gone = 'i-' + 'G'.repeat(22);
+    expect(shownSuggestion(line({ same: gone, section: 'Dairy' }), ings, seenOf)).toBeUndefined();
+    const long = 'very '.repeat(25) + 'fresh eggs';
+    expect(shownSuggestion(line({ item: `3 ${long}`, same: EGGS }), ings, seenOf)).toBeUndefined();
+    expect(shownSuggestion(line({ item: `3 ${long}` }), ings, seenOf)).toBeUndefined();
+  });
+
+  it('says which ingredient a line is, or makes one for it', () => {
+    const line = (over: Record<string, unknown>) =>
+      rec('k-' + 'N'.repeat(22), {
+        about: 'line',
+        recipe: 'r1',
+        item: '½ teaspoon fennel seeds',
+        seen: seenOf(['fennel seeds']),
+        ...over,
+      });
+    expect(shownSuggestion(line({ same: FENNEL, web: true }), ings, seenOf)).toMatchObject({
+      about: 'line',
+      item: '½ teaspoon fennel seeds',
+      recipe: 'r1',
+      web: true,
+      act: 'also',
+      ingredient: FENNEL,
+      name: 'fennel seeds',
+    });
+    expect(
+      shownSuggestion(
+        line({ item: '2 tsp garam masala', proposed: 'Indian spices', why: 'A spice blend.' }),
+        ings,
+        seenOf,
+      ),
+    ).toMatchObject({
+      act: 'add',
+      names: ['garam masala'],
+      section: 'Indian spices',
+      newSection: true,
+      why: 'A spice blend.',
+    });
+    expect(
+      shownSuggestion(
+        line({ item: '1 cup whole milk', name: 'milk', section: 'Dairy' }),
+        ings,
+        seenOf,
+      ),
+    ).toMatchObject({
+      act: 'add',
+      names: ['milk', 'whole milk'],
+      section: 'Dairy',
+      newSection: false,
+    });
+    // A line some ingredient surely is now is passed over.
+    expect(shownSuggestion(line({ item: '2 eggs', same: EGGS }), ings, seenOf)).toBeUndefined();
+    // A new ingredient whose name one has already is passed over.
+    expect(
+      shownSuggestion(line({ item: '1 cup whole milk', name: 'eggs' }), ings, seenOf),
+    ).toBeUndefined();
+  });
+
+  it('keeps the order given, leaving out what is passed over', () => {
+    const recs = [
+      about(LARGE, ['large eggs'], { same: EGGS }),
+      about(LARGE, ['big eggs'], { same: EGGS }),
+      about(CORN, ['(about 5 ounces) yellow cornmeal'], { name: 'yellow cornmeal' }),
+    ];
+    expect(shownSuggestions(recs, ings, seenOf).map((s) => s.act)).toEqual(['merge', 'rename']);
   });
 });

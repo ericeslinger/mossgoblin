@@ -12,6 +12,12 @@ import { OWNER } from '../src/personas';
 // it has, else nowhere (functions, kitchen/stand-in.emulator.ts), so
 // baking soda goes under Baking. Written before the move, it is sorted
 // only by the press, however late its own trigger runs.
+//
+// Stage 2 (2026-12-14): what the sorting suggests is shown under
+// Suggestions on the same screen. The stand-in finds an item the same
+// as an ingredient whose whole name it holds, so large eggs is offered
+// as the same as eggs (accepted: a merge, asked first), and a planned
+// recipe's "3 fresh eggs" as eggs (dismissed).
 
 async function noSeriousViolations(page: Page): Promise<void> {
   const { violations } = await new AxeBuilder({ page })
@@ -31,7 +37,7 @@ function today(): string {
   return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
 }
 
-test('Sort ingredients files one with no section, and a new one is filed on its own', async ({
+test('Sort ingredients files one with no section, and a new one is filed on its own; its suggestions are answered', async ({
   page,
 }) => {
   test.setTimeout(150_000);
@@ -45,6 +51,8 @@ test('Sort ingredients files one with no section, and a new one is filed on its 
   // Before the move: one with a section, one without, which nothing sorts yet.
   await call('update_ingredient', { name: 'vanilla', section: 'Baking' });
   await call('update_ingredient', { name: 'baking soda' });
+  await call('update_ingredient', { name: 'eggs', section: 'Dairy' });
+  await call('update_ingredient', { name: 'large eggs' });
   await call('create_recipe', { name: 'Dal', ingredients: ['1 cup lentils'], method: ['Cook.'] });
   await call('plan_meal', { date: today(), slot: '[[Dal]]' });
 
@@ -73,6 +81,22 @@ test('Sort ingredients files one with no section, and a new one is filed on its 
   });
   await noSeriousViolations(page);
 
+  // What it suggests is shown under Suggestions: large eggs is eggs.
+  const suggestions = page.getByRole('list', { name: 'Suggestions' });
+  const large = suggestions.getByRole('listitem').filter({ hasText: 'large eggs' });
+  await expect(large).toContainText('large eggs is the same as your eggs.', { timeout: 15_000 });
+  await noSeriousViolations(page);
+  // Accept on a merge asks first, as Merge does; then it is done.
+  await large.getByRole('button', { name: 'Accept: large eggs' }).click();
+  await expect(large).toContainText('Merge large eggs into eggs?');
+  await large.getByRole('button', { name: 'Merge', exact: true }).click();
+  await expect(said(page, 'Merged large eggs into eggs.')).toBeVisible();
+  await expect(suggestions).toHaveCount(0);
+  await expect(unsorted.getByRole('button', { name: /^large eggs/ })).toHaveCount(0);
+  await expect(
+    page.getByRole('list', { name: 'Dairy' }).getByRole('button', { name: /^eggs/ }),
+  ).toContainText('also large eggs');
+
   // A new one is filed by the server on its own, with no press.
   await page.getByRole('textbox', { name: 'New ingredient' }).fill('baking powder');
   await page.getByRole('button', { name: 'Add', exact: true }).click();
@@ -81,7 +105,40 @@ test('Sort ingredients files one with no section, and a new one is filed on its 
     timeout: 30_000,
   });
 
+  // A planned recipe's line that is only probably eggs is offered as
+  // eggs (by its trigger or the press, whichever comes first); dismissed,
+  // it goes, and nothing about eggs changes.
+  await call('create_recipe', {
+    name: 'Omelette',
+    ingredients: ['3 fresh eggs'],
+    method: ['Whisk.'],
+  });
+  await call('plan_meal', { date: today(), slot: '[[Omelette]]', meal: 'breakfast' });
+  await page.getByRole('button', { name: 'Sort ingredients' }).click();
+  await expect(said(page, /Nothing new to sort|Looked at/)).toBeVisible({ timeout: 60_000 });
+  const fresh = suggestions.getByRole('listitem').filter({ hasText: '3 fresh eggs' });
+  await expect(fresh).toContainText(
+    '3 fresh eggs in Omelette is your eggs: "fresh eggs" becomes another name for it.',
+    {
+      timeout: 30_000,
+    },
+  );
+  await fresh.getByRole('button', { name: 'Dismiss: 3 fresh eggs' }).click();
+  await expect(said(page, 'Dismissed the suggestion for 3 fresh eggs.')).toBeVisible();
+  await expect(suggestions).toHaveCount(0);
+  await expect(
+    page.getByRole('list', { name: 'Dairy' }).getByRole('button', { name: /^eggs/ }),
+  ).not.toContainText('fresh eggs');
+  await letItSave(page);
+  // Answered, it stays answered after a reload.
+  await page.reload();
+  await expect(baking.getByRole('button', { name: /^baking soda/ })).toBeVisible({
+    timeout: 15_000,
+  });
+  await expect(suggestions).toHaveCount(0);
+
   // Pressing again asks about nothing it has asked about.
   await page.getByRole('button', { name: 'Sort ingredients' }).click();
   await expect(said(page, /Nothing new to sort|Looked at/)).toBeVisible({ timeout: 60_000 });
+  await expect(suggestions).toHaveCount(0);
 });
