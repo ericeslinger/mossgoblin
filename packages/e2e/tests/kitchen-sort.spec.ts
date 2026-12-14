@@ -9,7 +9,9 @@ import { OWNER } from '../src/personas';
 // ingredient that has no section, and one added afterwards is filed by
 // the server on its own. The emulator's scripted sorter stands in for
 // Claude: an item goes in the first of his sections one of whose words
-// it has, else in the first (functions, kitchen/stand-in.emulator.ts).
+// it has, else nowhere (functions, kitchen/stand-in.emulator.ts), so
+// baking soda goes under Baking. Written before the move, it is sorted
+// only by the press, however late its own trigger runs.
 
 async function noSeriousViolations(page: Page): Promise<void> {
   const { violations } = await new AxeBuilder({ page })
@@ -41,8 +43,8 @@ test('Sort ingredients files one with no section, and a new one is filed on its 
   await page.reload();
 
   // Before the move: one with a section, one without, which nothing sorts yet.
-  await call('update_ingredient', { name: 'black pepper', section: 'Spices' });
-  await call('update_ingredient', { name: 'sumac' });
+  await call('update_ingredient', { name: 'vanilla', section: 'Baking' });
+  await call('update_ingredient', { name: 'baking soda' });
   await call('create_recipe', { name: 'Dal', ingredients: ['1 cup lentils'], method: ['Cook.'] });
   await call('plan_meal', { date: today(), slot: '[[Dal]]' });
 
@@ -58,20 +60,24 @@ test('Sort ingredients files one with no section, and a new one is filed on its 
   await page.getByRole('link', { name: 'Ingredients', exact: true }).click();
   await expect(page).toHaveURL(/\/kitchen\/ingredients$/);
   const unsorted = page.getByRole('list', { name: 'No section' });
-  const spices = page.getByRole('list', { name: 'Spices' });
-  await expect(unsorted.getByRole('button', { name: /^sumac/ })).toBeVisible({ timeout: 15_000 });
+  const baking = page.getByRole('list', { name: 'Baking' });
+  await expect(unsorted.getByRole('button', { name: /^baking soda/ })).toBeVisible({
+    timeout: 15_000,
+  });
 
   // One press: the server files it under one of his sections.
   await page.getByRole('button', { name: 'Sort ingredients' }).click();
   await expect(said(page, 'filed under a section')).toBeVisible({ timeout: 60_000 });
-  await expect(spices.getByRole('button', { name: /^sumac/ })).toBeVisible({ timeout: 15_000 });
+  await expect(baking.getByRole('button', { name: /^baking soda/ })).toBeVisible({
+    timeout: 15_000,
+  });
   await noSeriousViolations(page);
 
   // A new one is filed by the server on its own, with no press.
-  await page.getByRole('textbox', { name: 'New ingredient' }).fill('ground cumin');
+  await page.getByRole('textbox', { name: 'New ingredient' }).fill('baking powder');
   await page.getByRole('button', { name: 'Add', exact: true }).click();
-  await expect(said(page, 'Added ground cumin.')).toBeVisible();
-  await expect(spices.getByRole('button', { name: /^ground cumin/ })).toBeVisible({
+  await expect(said(page, 'Added baking powder.')).toBeVisible();
+  await expect(baking.getByRole('button', { name: /^baking powder/ })).toBeVisible({
     timeout: 30_000,
   });
 

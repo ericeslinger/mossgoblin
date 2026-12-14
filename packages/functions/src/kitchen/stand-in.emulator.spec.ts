@@ -38,8 +38,8 @@ describe('the recipe stand-ins (emulator build)', () => {
     const read = readSortReply(await standInKitchenSorter(EMULATOR)!(req), req);
     expect(read.dropped).toEqual([]);
     expect(read.answers).toEqual([
-      { id: '1', section: 'Produce' },
-      { id: '2', section: 'Produce', same: 'i-' + 'E'.repeat(22) },
+      { id: '1', section: 'OTHER' },
+      { id: '2', section: 'OTHER', same: 'i-' + 'E'.repeat(22) },
       { id: '3', section: 'Spices' },
     ]);
   });

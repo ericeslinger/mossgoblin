@@ -23,10 +23,12 @@
 import {
   IngredientDef,
   KITCHEN_SETTINGS_ID,
+  KitchenMoveDef,
   KitchenSettingsDef,
   KitchenSuggestionDef,
   type KitchenSuggestionValue,
   KitchenWeekDef,
+  PLAN_MOVED,
   type RecordData,
   SORT_BATCH_MAX,
   SORT_RUN_MAX,
@@ -58,7 +60,6 @@ import type { ToolsContext } from './context';
 import { type Ingredients, ingredientsOf } from './ingredient';
 import { inTrash, webLabel } from './shared';
 import { pinsOf } from './shopping';
-import { planMoved } from './week';
 
 /** Asks a model about a batch; its reply as parsed, untrusted (kitchen/sorter.ts). */
 export type Sorter = (req: SortRequest) => Promise<unknown>;
@@ -69,7 +70,7 @@ export const SORT_TOOL = 'sort_ingredients';
 /** What a run did, in counts only: no name, no line. */
 export interface SortCounts {
   /** Why nothing ran, when nothing did. */
-  off?: 'kitchen off' | 'not moved' | 'no key' | 'no sorter';
+  off?: 'kitchen off' | 'not moved' | 'before the move' | 'no key' | 'no sorter';
   /** Subjects asked about. */
   asked: number;
   /** Subjects passed over: their record already says their words. */
@@ -107,15 +108,27 @@ export const noSortCounts = (): SortCounts => ({
  * Kitchen switched off, or Kitchen not moved to its records yet (the
  * plan's mark, the move's last part). So the move's own many writes ask
  * nothing; Eric sorts what it made with Sort ingredients after.
+ *
+ * A trigger also passes `wroteAt`, when the write it answers was made:
+ * a write from before the move finished asks nothing either, however
+ * late its trigger runs (2026-12-14). Without it, a trigger delayed
+ * past the move's end would sort, at a moment nobody can foresee, what
+ * the move or Eric wrote before it.
  */
-export async function sortOff(ctx: ToolsContext): Promise<SortCounts['off']> {
+export async function sortOff(ctx: ToolsContext, wroteAt?: number): Promise<SortCounts['off']> {
   try {
     await ctx.requireModule('kitchen', 'sorting ingredients');
   } catch (err) {
     if (err instanceof ToolError) return 'kitchen off';
     throw err;
   }
-  return (await planMoved(ctx)) ? undefined : 'not moved';
+  const mark = await ctx.records(KitchenMoveDef).get(PLAN_MOVED);
+  if (!mark) return 'not moved';
+  const at = mark.value?.movedAt;
+  if (wroteAt !== undefined && at && wroteAt < at.seconds * 1000 + at.nanoseconds / 1e6) {
+    return 'before the move';
+  }
+  return undefined;
 }
 
 /** What the key derives for a run: record ids, digests of words, pin keys. */
@@ -363,13 +376,17 @@ async function writeBatch(
   });
 }
 
-/** Sorts `ids` (the ingredientSort trigger): each worth asking about, not yet asked. */
+/**
+ * Sorts `ids` (the ingredientSort trigger, with `wroteAt` the time of
+ * the write it answers): each worth asking about, not yet asked.
+ */
 export async function sortIngredientsNow(
   ctx: ToolsContext,
   sorter: Sorter,
   ids: readonly string[],
+  wroteAt?: number,
 ): Promise<SortCounts> {
-  const off = await sortOff(ctx);
+  const off = await sortOff(ctx, wroteAt);
   if (off) return { ...noSortCounts(), off };
   const keyed = await keyedOf(ctx);
   if (!keyed) return { ...noSortCounts(), off: 'no key' };
@@ -377,13 +394,17 @@ export async function sortIngredientsNow(
   return sortCandidates(ctx, sorter, keyed, ings, ingredientCandidates(ings, keyed, ids));
 }
 
-/** Sorts the lines of `recipeIds` no ingredient surely is (the weekSort trigger). */
+/**
+ * Sorts the lines of `recipeIds` no ingredient surely is (the weekSort
+ * trigger, with `wroteAt` the time of the week's write).
+ */
 export async function sortRecipeLines(
   ctx: ToolsContext,
   sorter: Sorter,
   recipeIds: readonly string[],
+  wroteAt?: number,
 ): Promise<SortCounts> {
-  const off = await sortOff(ctx);
+  const off = await sortOff(ctx, wroteAt);
   if (off) return { ...noSortCounts(), off };
   const keyed = await keyedOf(ctx);
   if (!keyed) return { ...noSortCounts(), off: 'no key' };

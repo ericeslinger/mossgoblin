@@ -3541,7 +3541,10 @@ basil). The split he approved on 2026-12-14 ("yes, do both"):
   (structured output, as the recipe reader) and no tools, notes or
   connectors (`kitchen/claude-kitchen-sorter.ts`, the recipe reader's
   model, through the titles' federation and service account; the
-  emulator build swaps in a scripted stand-in, `EMULATOR_ONLY`).
+  emulator build swaps in a scripted stand-in, `EMULATOR_ONLY`, that
+  files an item only under a section sharing one of its words and
+  answers OTHER, proposing nothing, otherwise, so a journey can
+  foresee every fill).
   Batches of 40 items, at most 120 a run.
 - *Alone it may only fill a missing section.* An ingredient with no
   section gets the answer's section when it is one of his, stamped
@@ -3591,7 +3594,13 @@ characters, only with a proposal. An item with no trusted answer gets
 no record and is asked about again at the next run.
 
 *When it runs.* Behind Kitchen on and Kitchen moved (the plan's mark,
-the move's last part), so the move's own many writes ask nothing:
+the move's last part), so the move's own many writes ask nothing. A
+trigger also passes the time of the write it answers, and a write
+made before the mark's `movedAt` asks nothing however late its
+trigger runs (2026-12-14, after a first e2e run): otherwise a trigger
+delayed past the move's end would sort, at a moment nobody can
+foresee, what the move or Eric wrote before it. Those are sorted by
+the press below.
 
 - `ingredientSort`, on an ingredient written: only when it is made or
   its names change (compared as stored, never opened), so the run's

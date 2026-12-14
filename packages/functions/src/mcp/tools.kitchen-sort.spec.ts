@@ -268,6 +268,25 @@ describe('sorting an ingredient', () => {
     expect(asked).toEqual([]);
   });
 
+  it('asks nothing for a write made before the move finished, however late', async () => {
+    await tools().updateIngredient({ name: 'sumac' });
+    const { sorter, asked } = model(() => ({ section: 'Spices' }));
+    expect(await tools().sortIngredients([idOf('sumac')], sorter, T - 1)).toMatchObject({
+      off: 'before the move',
+      asked: 0,
+    });
+    expect(await tools().sortRecipeLines(['r-dal'], sorter, T - 1)).toMatchObject({
+      off: 'before the move',
+    });
+    expect(asked).toEqual([]);
+    expect(ingredient('sumac')?.section).toBeUndefined();
+    // Written as the move finished or after: asked.
+    expect(await tools().sortIngredients([idOf('sumac')], sorter, T)).toMatchObject({
+      asked: 1,
+      filled: 1,
+    });
+  });
+
   it('asks in batches of 40', async () => {
     const t = tools();
     for (let i = 0; i < 45; i++) await t.updateIngredient({ name: `herb ${i}` });

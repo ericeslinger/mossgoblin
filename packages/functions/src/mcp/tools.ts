@@ -1198,14 +1198,14 @@ export class NotesTools {
    * sortKitchen callable's (kitchen/). Each writes as the agent
    * Mossgoblin, the server's own name in the change log.
    */
-  sortIngredients(ids: readonly string[], sorter: Sorter) {
+  sortIngredients(ids: readonly string[], sorter: Sorter, wroteAt?: number) {
     this.as(SORT_AGENT);
-    return sortIngredientsNow(this.ctx, sorter, ids);
+    return sortIngredientsNow(this.ctx, sorter, ids, wroteAt);
   }
 
-  sortRecipeLines(recipeIds: readonly string[], sorter: Sorter) {
+  sortRecipeLines(recipeIds: readonly string[], sorter: Sorter, wroteAt?: number) {
     this.as(SORT_AGENT);
-    return sortRecipeLines(this.ctx, sorter, recipeIds);
+    return sortRecipeLines(this.ctx, sorter, recipeIds, wroteAt);
   }
 
   sortKitchen(sorter: Sorter) {
