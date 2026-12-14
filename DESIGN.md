@@ -2768,6 +2768,16 @@ never an amount. From the review of #394 (2026-12-05): a unit word
 is a unit only after an amount or with `of` after it (`pinch of
 salt`); alone it is part of the name, so `Pound cake` is pound cake,
 where it read as cake before, and `can tomatoes` is can tomatoes.
+The note starts at the first comma outside round brackets
+(`prepComma`, 2026-12-14): until then any comma cut the item, so
+`12 ounces hot or mild Italian sausage (pork, chicken or turkey),
+casings removed` read as `hot or mild Italian sausage (pork`, the
+list's words and the name Done shopping gave it. A bracket counts
+only when it closes, so an unclosed one is cut at its comma as
+before; the list's `lineWording` cuts at the same comma, past the
+amount (`2,5 kg`). Only such a line's key changes: an ingredient or
+pantry line already named the cut way, or a pin made under the old
+key, no longer ties to it, and stays as stored for Eric to merge.
 Lines already on a list or the pantry stay as written. Fields:
 `source` (`url`, `attachmentId`, `text`) and `servings`. In the app,
 with Kitchen on: Browse has a Recipes lens with

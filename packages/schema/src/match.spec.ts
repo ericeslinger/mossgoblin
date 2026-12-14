@@ -163,3 +163,51 @@ describe('matchKey: one matcher (#392 stage 1, 2026-12-05)', () => {
     expect(matchKey(line)).toBe(key);
   });
 });
+
+// Eric's data, 2026-12-14: a comma inside brackets cut the item there,
+// so the key, the list's words and what Done shopping named were
+// "hot or mild italian sausage (pork" and "pasta (small shells".
+describe('matchKey: a comma inside brackets (2026-12-14)', () => {
+  const SAUSAGE =
+    '12 ounces hot or mild Italian sausage (pork, chicken or turkey), casings removed';
+  const PASTA = '12 ounces pasta (small shells, orecchiette or elbows)';
+
+  it('keys the whole bracket, and the line the list writes keys the same', () => {
+    expect(matchKey(SAUSAGE)).toBe('hot or mild italian sausage (pork, chicken or turkey)');
+    expect(matchKey(PASTA)).toBe('pasta (small shells, orecchiette or elbows)');
+    for (const line of [SAUSAGE, PASTA]) {
+      expect(matchKey(matchItem(line))).toBe(matchKey(line));
+      const bought = addBought('', [{ text: line, section: 'Meat' }]);
+      expect([...onHand(bought.body)]).toEqual([matchKey(line)]);
+    }
+  });
+
+  // The only keys that change: a line whose first comma, after its
+  // amount and unit, sits inside a closed bracket. Its old key is now
+  // only the key of a name cut that way (one Done shopping wrote), so
+  // such an ingredient or pantry line no longer ties to the recipe
+  // line, and a pin made on the line under its old key is not found.
+  it.each([
+    [SAUSAGE, 'hot or mild italian sausage (pork'],
+    [PASTA, 'pasta (small shells'],
+    ['1 cup chickpeas (1 can (400 g, drained)), rinsed', 'chickpeas (1 can (400 g'],
+  ])('changes the key of "%s" from "%s"', (line, before) => {
+    expect(matchKey(line)).not.toBe(before);
+    expect(matchKey(before)).toBe(before);
+  });
+
+  // Every other line keys as before: no comma in a bracket, a comma
+  // after the bracket, an unclosed bracket, a dinner a list line carries.
+  it.each([
+    ['2 onions (about 1 lb)', 'onions (about 1 lb)'],
+    ['2 onions (about 1 lb), finely diced', 'onions (about 1 lb)'],
+    ['1 (14 oz) can tomatoes, drained', '(14 oz) can tomatoes'],
+    ['12 ounces pasta (small shells, about 3 cups', 'pasta (small shells'],
+    ['beans), soaked, drained', 'beans)'],
+    ['2 onions, sliced (Shakshuka, Mon)', 'onions'],
+    ['2 eggs (Shakshuka, Mon)', 'eggs'],
+    ['salt and pepper, to taste', 'salt and pepper'],
+  ])('keeps the key of "%s" as "%s"', (line, key) => {
+    expect(matchKey(line)).toBe(key);
+  });
+});
