@@ -56,11 +56,14 @@ export function sortWords(r: KitchenSortResult): string {
   const parts: string[] = [];
   if (r.filled) parts.push(`${count(r.filled, 'ingredient')} filed under a section`);
   if (r.offered) parts.push(`${count(r.offered, 'suggestion')} kept to show you later`);
+  // "Looked at", never "Sorted": the count is what was asked about, and
+  // an item with no usable answer reads as one that failed, since there
+  // is nothing different to do about it (UI review of #409, 2026-12-14).
   let said = parts.length
-    ? `Sorted ${r.asked}: ${parts.join(', ')}.`
+    ? `Looked at ${r.asked}: ${parts.join(', ')}.`
     : `Looked at ${r.asked}; nothing to change.`;
-  if (r.unanswered) said += ` ${count(r.unanswered, 'item')} got no answer it could trust.`;
-  if (r.failed) said += ` ${count(r.failed, 'item')} could not be sorted now; press again later.`;
+  const missed = (r.unanswered ?? 0) + (r.failed ?? 0);
+  if (missed) said += ` ${count(missed, 'item')} could not be sorted now; press again later.`;
   if (r.left) said += ` ${r.left} more wait; press again.`;
   return said;
 }

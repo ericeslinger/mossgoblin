@@ -45,7 +45,7 @@ describe('KitchenSort', () => {
     await press();
     expect(api.sort).toHaveBeenCalledTimes(1);
     expect(status()).toBe(
-      'Sorted 3: 2 ingredients filed under a section, 1 suggestion kept to show you later.',
+      'Looked at 3: 2 ingredients filed under a section, 1 suggestion kept to show you later.',
     );
   });
 
@@ -74,8 +74,8 @@ describe('sortWords', () => {
     expect(
       sortWords(result({ asked: 2, filled: 0, offered: 0, unanswered: 1, failed: 1, left: 5 })),
     ).toBe(
-      'Looked at 2; nothing to change. 1 item got no answer it could trust. ' +
-        '1 item could not be sorted now; press again later. 5 more wait; press again.',
+      'Looked at 2; nothing to change. 2 items could not be sorted now; press again later. ' +
+        '5 more wait; press again.',
     );
   });
 });
