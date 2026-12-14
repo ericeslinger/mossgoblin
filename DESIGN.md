@@ -3844,8 +3844,40 @@ deleted at that move. Binning old lists is a later stage.
   the held act above (`boughtItems`) and clears the bought acts and
   his done items, with Undo for the list entries only, as before.
   Sections move with up and down buttons. Add takes his own item and,
-  if he likes, a section. While the mark is unknown the tab says the
-  list is opening, so a tick never lands on a note nothing reads. The
+  if he likes, a section. Since 2026-12-14 (Eric, on his phone: "This
+  is awful"; six rows to a screen, each three lines of buttons) the
+  screen is a list to shop from, one hand, glancing: a row is its tick
+  (the whole row but More, 44 px), its words, the measure small beside
+  them, and More, which opens under the row as the podcast queue's
+  More does (Escape or a press elsewhere closes it, focus back on
+  More): the dishes' lines, Don't need, Every week and, under To sort,
+  Sort it. Which dishes want a row is in More, not a line on every
+  row: it cost a quarter of the rows a screen holds and is seldom
+  wanted in the shop. A note that is an exception (bought and wanted
+  again, more wanted, a staple not every week yet) stays on the row.
+  Got it is now Bought: what is ticked, and since this date what is
+  not needed (Not needed, with Need it), fold into one line at the
+  foot, the concept header's fold, its words the counts ("Bought (5),
+  not needed (1)"), closed by default and as this device last left it
+  (`goblin.shoppingBoughtOpen`, local only), with Done shopping beside
+  it, shown while it is closed; a tick is undone in it. A row under
+  Not needed has Need it and nothing else, on purpose: the fold is for
+  undoing, and Every week, the dishes' lines and Sort it are in More
+  while the row is on the list, before Don't need or after Need it
+  (review of #408). Don't need takes the row off the list, so focus
+  goes on as after a tick, and Need it puts it back with focus on its
+  box; either waits for the list to have the change. Section headings are
+  plain; Reorder sections, at the foot with two sections or more,
+  turns the list into its sections with Move up and Move down and
+  Done, as Arrange Home turns Home into its tiles (buttons, not
+  dragging: a section moves a place at a time). To sort stays the last
+  section of the list, being things to buy. Check you have enough, a
+  check made at home, and the add form follow the list, so the first
+  screen is rows. At 390 by 844 the first screen held 2 rows before
+  (under the add form) and holds 10 now; a screen of the list, 6
+  before and 11 now. Nothing stored changed. While the mark is
+  unknown the tab says the list is opening, so a tick never lands on
+  a note nothing reads. The
   meal plan's Grocery list link and the old list note's page lead to
   Shopping; the tabs' and Home's "to buy" count its open rows.
 - *How it is known.* The mark `kitchenMoves/list`, server only like
