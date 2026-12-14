@@ -70,9 +70,9 @@ export interface Ingredient {
   /** The amount as a number (a range's low end), if it reads as one. */
   amount?: number;
   unit?: string;
-  /** What to buy: the words after the amount and unit, before a comma. */
+  /** What to buy: the words after the amount and unit, before a comma (`prepComma`). */
   item: string;
-  /** What follows the first comma ("finely chopped"). */
+  /** What follows that comma ("finely chopped"). */
   note?: string;
   /** The `###` sub-heading it sits under ("For the sauce"). */
   group?: string;
@@ -143,6 +143,38 @@ export function quantityHigh(quantity: string): number | undefined {
   return high ? toNumber(high[1]) : undefined;
 }
 
+/**
+ * Where a line's preparation starts: the index of its first comma
+ * outside round brackets, from `from` on, or -1 (2026-12-14). Before,
+ * it was the first comma anywhere, so "12 ounces Italian sausage (pork,
+ * chicken or turkey), casings removed" read as the item "Italian
+ * sausage (pork", which Done shopping then made an ingredient of. A
+ * bracket counts only when it closes: an unclosed "(" is read as a
+ * letter, so "pasta (small shells, about 3 cups" is cut at its comma as
+ * it always was, never swallowed whole; a ")" with no "(" before it is
+ * a letter too. Nested pairs nest. The one place an ingredient line is
+ * cut at its comma: `parseIngredient` and the list's `lineWording`.
+ */
+export function prepComma(text: string, from = 0): number {
+  const paired = new Set<number>();
+  const open: number[] = [];
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] === '(') open.push(i);
+    else if (text[i] === ')' && open.length) {
+      paired.add(open.pop()!);
+      paired.add(i);
+    }
+  }
+  let depth = 0;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === '(' && paired.has(i)) depth++;
+    else if (c === ')' && paired.has(i)) depth--;
+    else if (c === ',' && depth === 0 && i >= from) return i;
+  }
+  return -1;
+}
+
 /** Reads one ingredient line (its bullet already off). */
 export function parseIngredient(text: string, line = 0, group?: string): Ingredient {
   let rest = text.trim();
@@ -175,7 +207,7 @@ export function parseIngredient(text: string, line = 0, group?: string): Ingredi
     out.unit = unit;
     rest = rest.slice(word[0].length);
   }
-  const comma = rest.indexOf(',');
+  const comma = prepComma(rest);
   out.item = (comma === -1 ? rest : rest.slice(0, comma)).trim();
   if (comma !== -1 && rest.slice(comma + 1).trim()) out.note = rest.slice(comma + 1).trim();
   return out;

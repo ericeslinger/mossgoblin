@@ -7,6 +7,7 @@ import {
   isRange,
   methodSteps,
   parseIngredient,
+  prepComma,
   recipeBody,
   recipeSkeleton,
   untouchedRecipe,
@@ -153,6 +154,80 @@ describe('parseIngredient (#127)', () => {
       amount: 1,
       unit: 'cup',
       item: 'gram flour',
+    });
+  });
+});
+
+// Eric's data, 2026-12-14: a comma inside brackets cut the item there,
+// leaving "Italian sausage (pork" and "pasta (small shells" as names.
+const SAUSAGE = '12 ounces hot or mild Italian sausage (pork, chicken or turkey), casings removed';
+const PASTA = '12 ounces pasta (small shells, orecchiette or elbows)';
+
+describe('prepComma (2026-12-14)', () => {
+  it.each([
+    ['onions, sliced', 6],
+    ['onions', -1],
+    ['sausage (pork, chicken or turkey), casings removed', 33],
+    ['pasta (small shells, orecchiette or elbows)', -1],
+    ['tomatoes (about 4), chopped', 18],
+    ['chickpeas (1 can (400 g, drained)), rinsed', 34],
+    // An unclosed bracket is a letter: cut where the first comma is.
+    ['pasta (small shells, about 3 cups', 19],
+    // So is a closing one with no opening before it.
+    ['beans), soaked, drained', 6],
+    // One unclosed, one closed inside it: only the closed pair counts.
+    ['stock (low salt (or none, if homemade), warm', 38],
+  ])('cuts "%s" at %i', (text, at) => {
+    expect(prepComma(text)).toBe(at);
+  });
+
+  it('looks from where it is told to', () => {
+    expect(prepComma('2,5 kg potatoes, peeled')).toBe(1);
+    expect(prepComma('2,5 kg potatoes, peeled', 3)).toBe(15);
+  });
+});
+
+describe('parseIngredient, brackets (2026-12-14)', () => {
+  it("keeps a comma inside brackets in the item: Eric's two lines", () => {
+    expect(parseIngredient(SAUSAGE)).toMatchObject({
+      quantity: '12',
+      amount: 12,
+      unit: 'oz',
+      item: 'hot or mild Italian sausage (pork, chicken or turkey)',
+      note: 'casings removed',
+    });
+    const pasta = parseIngredient(PASTA);
+    expect(pasta).toMatchObject({
+      unit: 'oz',
+      item: 'pasta (small shells, orecchiette or elbows)',
+    });
+    expect(pasta.note).toBeUndefined();
+  });
+
+  it('leaves a bracket with no comma, and a comma after one, as they were', () => {
+    expect(parseIngredient('2 onions (about 1 lb)')).toMatchObject({
+      item: 'onions (about 1 lb)',
+    });
+    expect(parseIngredient('2 onions (about 1 lb), finely diced')).toMatchObject({
+      item: 'onions (about 1 lb)',
+      note: 'finely diced',
+    });
+    expect(parseIngredient('1 (14 oz) can tomatoes, drained')).toMatchObject({
+      quantity: '1',
+      item: '(14 oz) can tomatoes',
+      note: 'drained',
+    });
+  });
+
+  it('reads nested brackets as one, and an unclosed one as it always did', () => {
+    expect(parseIngredient('1 cup chickpeas (1 can (400 g, drained)), rinsed')).toMatchObject({
+      unit: 'cup',
+      item: 'chickpeas (1 can (400 g, drained))',
+      note: 'rinsed',
+    });
+    expect(parseIngredient('12 ounces pasta (small shells, about 3 cups')).toMatchObject({
+      item: 'pasta (small shells',
+      note: 'about 3 cups',
     });
   });
 });

@@ -235,6 +235,33 @@ describe('amounts and words', () => {
     );
   });
 
+  // 2026-12-14: the list cut a line at a comma inside brackets too, and
+  // the pasta's "about 3 cups)" after it was read as a further amount.
+  it('keeps a comma inside brackets, and cuts at one after them', () => {
+    const [sausage, pasta, potatoes] = recipeLines(
+      '## Ingredients\n' +
+        '- 12 ounces hot or mild Italian sausage (pork, chicken or turkey), casings removed\n' +
+        '- 12 ounces pasta (small shells, about 3 cups)\n' +
+        '- 2,5 kg potatoes, peeled',
+    );
+    expect(lineWording(sausage)).toBe(
+      '12 ounces hot or mild Italian sausage (pork, chicken or turkey)',
+    );
+    expect(lineWording(pasta, 0.5)).toBe('6 ounces pasta (small shells, about 3 cups)');
+    // A decimal comma in the amount is not the prep's.
+    expect(lineWording(potatoes)).toBe('2,5 kg potatoes');
+    const pastaIng = ING('i-pasta', ['pasta (small shells, about 3 cups)'], {
+      section: 'Dry goods',
+    });
+    const l = needs([dish('Pasta', ['12 ounces pasta (small shells, about 3 cups)'])], {
+      ingredients: [...KITCHEN, pastaIng],
+    });
+    expect(row(l, 'i-pasta')).toMatchObject({
+      words: 'pasta (small shells, about 3 cups)',
+      measure: '12 oz',
+    });
+  });
+
   it('says amounts as a list does', () => {
     expect([0.5, 1.5, 2, 0.333, 2.75, 1.2].map(amountWords)).toEqual([
       '1/2',

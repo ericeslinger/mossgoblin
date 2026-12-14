@@ -46,6 +46,7 @@ import {
   ingredients as recipeLines,
   isRange,
   parseIngredient,
+  prepComma,
   quantityHigh,
 } from './recipes';
 import { RecordMapKey, sealedText } from './records/def';
@@ -458,11 +459,15 @@ function measureWords(w: Want): string {
  * A line as the list says it in its recipe's words: what is before its
  * first comma, so prep words ("divided", "to serve") never reach the
  * list, its single amount scaled by the dish's ratio, else the ratio
- * after it.
+ * after it. The comma is the one the parser cuts at (`prepComma`,
+ * 2026-12-14): none inside a closed bracket, and none in the amount
+ * itself, so "2,5 kg potatoes" is not cut to "2".
  */
 export function lineWording(ing: Ingredient, ratio = 1): string {
   const text = ing.text.trim();
-  const comma = text.indexOf(',');
+  const from =
+    ing.quantity !== undefined && text.startsWith(ing.quantity) ? ing.quantity.length : 0;
+  const comma = prepComma(text, from);
   const base = (comma === -1 ? text : text.slice(0, comma)).trim();
   if (ratio === 1) return base;
   const single = ing.quantity !== undefined && !isRange(ing.quantity);
