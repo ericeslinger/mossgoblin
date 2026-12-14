@@ -36,6 +36,7 @@ const FILES = [
   'putback/firestore.ts',
   'kitchen/triggers.ts',
   'kitchen/callables.ts',
+  'kitchen/sort.ts',
   'attachments/triggers.ts',
   'push/digest-store.ts',
   'notes/seal-plain.ts',

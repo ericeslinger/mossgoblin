@@ -14,10 +14,10 @@ export { removeKey, saveKey } from './keys/callables';
 export { startRun } from './agent/callables';
 export { agentRun, itemAssigned, noteArrived } from './agent/triggers';
 export { noteHistory, noteTitle, shareDeleted, trashSweep } from './notes/triggers';
-export { recipeImport } from './kitchen/triggers';
+export { ingredientSort, recipeImport, weekSort } from './kitchen/triggers';
 export { publicShare } from './shares/http';
 export { shareWritten } from './shares/triggers';
-export { importPastedRecipe, migrateKitchen } from './kitchen/callables';
+export { importPastedRecipe, migrateKitchen, sortKitchen } from './kitchen/callables';
 export {
   applyRetentionNow,
   discoverFeeds,

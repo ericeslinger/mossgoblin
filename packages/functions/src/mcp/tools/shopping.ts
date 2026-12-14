@@ -69,8 +69,8 @@ export async function listMoved(ctx: ToolsContext, tx?: Transaction): Promise<bo
   return (await ctx.records(KitchenMoveDef).get(LIST_MOVED, tx)) !== undefined;
 }
 
-/** The pins stored on a recipe's meta, if they read. */
-function pinsOf(meta: unknown): RecipeMetaValue | undefined {
+/** The pins stored on a recipe's meta, if they read (also kitchen-sort.ts's). */
+export function pinsOf(meta: unknown): RecipeMetaValue | undefined {
   const raw =
     meta && typeof meta === 'object' ? (meta as Record<string, unknown>)['recipe'] : undefined;
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;

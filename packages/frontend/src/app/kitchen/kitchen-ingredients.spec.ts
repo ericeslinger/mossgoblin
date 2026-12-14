@@ -5,6 +5,7 @@ import { NotesService } from '../notes/notes.service';
 import { FakeIngredients, FakeModules, FakeNotes } from '../testing/fakes';
 import { type IngredientRow, IngredientsService } from './ingredients.service';
 import { KitchenIngredients } from './kitchen-ingredients';
+import { KITCHEN_SORT_API } from './kitchen-sort';
 
 // Kitchen's ingredients screen (#392 stage 2b, 2026-12-05).
 
@@ -25,6 +26,7 @@ async function render(list: IngredientRow[], kitchen = true) {
       { provide: IngredientsService, useValue: ingredients },
       { provide: ModulesService, useValue: modules },
       { provide: NotesService, useValue: notes },
+      { provide: KITCHEN_SORT_API, useValue: { sort: vi.fn() } },
     ],
   });
   const fixture = TestBed.createComponent(KitchenIngredients);

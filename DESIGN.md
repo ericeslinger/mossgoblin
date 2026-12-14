@@ -3328,6 +3328,13 @@ tables, a food database and a pack for every ingredient are not built.
 This stage stores the facts; the list does not yet read `never`,
 `from` or `sold`, and its wording is as before.
 
+Added 2026-12-14: the section and name judgement now also has a
+server classifier, a small model asked about an ingredient with no
+section or a recipe-worded name and about planned recipe lines no
+ingredient surely is; alone it only fills a missing section, and the
+rest are suggestions (Sorting ingredients, below). The split above
+stands: the model judges, the list's arithmetic stays deterministic.
+
 *Matching through them.* One names index over the ingredients
 (`namesIndex`; a name two claim goes to the lower id) and one resolver
 (`resolveItem`): a recipe's pin first, then the index through the
@@ -3510,6 +3517,126 @@ to give an ingredient a name broader than itself ("pepper" on bell
 pepper, whose every plain "pepper" line would then put bell peppers
 on the list), and a tool's activity entry for an ingredient says names
 were added, naming none.
+
+*Sorting ingredients (Eric, 2026-12-06 question, 2026-12-14
+go-ahead).* Every new recipe brought the same mess, twice cleaned by
+hand through the tools: lines that are something Eric keeps, worded
+otherwise ("½ teaspoon fennel seeds" and his fennel seed, "large eggs"
+and eggs, "EVOO"); ingredients made from recipe wording, measures in
+their names ("(about 5 ounces) yellow cornmeal"); and new ingredients
+with no section, landing in To sort. Eric asked on 2026-12-06 whether a
+small model, as for titles, should "map this item to one of these
+four categories, or if it really doesn't fit return OTHER with a
+proposed additional category and reasoning" (Indian spices, Thai
+basil). The split he approved on 2026-12-14 ("yes, do both"):
+
+- *The model judges; code does the arithmetic.* Gathering, summing,
+  packs and ordering stay `weekNeeds`. The model is asked, per item,
+  for a section (one of his, or OTHER with a proposed new one and one
+  line why), whether it is the same as one of his ingredients, and a
+  cleaner name.
+- *On the server, with nothing but the words.* Recipe text can come
+  from a web page, so the model gets the items as data inside tags,
+  his section names and his ingredients' names, a fixed output shape
+  (structured output, as the recipe reader) and no tools, notes or
+  connectors (`kitchen/claude-kitchen-sorter.ts`, the recipe reader's
+  model, through the titles' federation and service account; the
+  emulator build swaps in a scripted stand-in, `EMULATOR_ONLY`, that
+  files an item only under a section sharing one of its words and
+  answers OTHER, proposing nothing, otherwise, so a journey can
+  foresee every fill).
+  Batches of 40 items, at most 120 a run.
+- *Alone it may only fill a missing section.* An ingredient with no
+  section gets the answer's section when it is one of his, stamped
+  `updatedBy: claude`, agent Mossgoblin, with an activity entry
+  ("Filed ingredients under their store sections", naming none). A
+  match, a cleaner name and a new section are suggestions Eric takes
+  or dismisses: a wrong merge would silently drop something from his
+  list.
+- *A fact Eric set or cleared is never overwritten or offered again.*
+  The section is filled only while there is none, read again in the
+  transaction that writes it; and a subject asked about once is not
+  asked again while its words are the same, whatever came of it.
+
+*The record.* `KitchenSuggestion` in the records registry
+(`packages/schema/src/kitchen-sort.ts`), at
+`users/{uid}/kitchenSuggestions/{id}`, the id `k-` and 22 characters
+of a keyed digest of its subject (an ingredient's id, or a line's
+`matchKey`), so there is one per subject and no id says a name. It
+holds `about` (ingredient or line), the ingredient's id or the recipe
+the line was seen in and the line as written, `seen` (a keyed digest
+of the words it was asked about with: the ingredient's names in
+order, or the line's key), what is offered (`same`, an ingredient id;
+`name`; for a line, `section`; `proposed` and `why`), `filled` when
+the server filled the section, `web` when the words came from an
+imported recipe, `state` and the stamps. Words are sealed; ids, the
+digest, flags and the state are plain. `state` is `open` (something
+offered), `taken` or `dismissed` (his answer, stage 2), or `none`
+(nothing to offer: the record is kept so the subject is not asked
+again). A record whose `seen` still says the subject's words stops a
+run from asking; new names are new words and are asked about, the old
+offer cleared.
+
+*The guards on the model's answer* (`readSortReply`). A fixed choice
+that is not one given drops the item's whole answer: an item not
+asked about or answered twice; a section not one of his (any case is
+read as his spelling) or OTHER; a `same` that is not exactly a name
+one of his ingredients has (a name two share is neither's). A match to
+the item itself reads as none. Free text that breaks its rule drops
+that field alone: the name must be plain words, at most eight, each
+one of the item's own words (case, plurals and accents folded), none
+an amount, a measure or a word such as optional or freshly, so page
+text cannot bring in a word the item does not have; a proposal must
+be a short plain name (at most 40 characters and four words) and
+comes only with OTHER (one naming a given section reads as it); a
+reason is plain text, no markup or link, cut at a word to 160
+characters, only with a proposal. An item with no trusted answer gets
+no record and is asked about again at the next run.
+
+*When it runs.* Behind Kitchen on and Kitchen moved (the plan's mark,
+the move's last part), so the move's own many writes ask nothing. A
+trigger also passes the time of the write it answers, and a write
+made before the mark's `movedAt` asks nothing however late its
+trigger runs (2026-12-14, after a first e2e run): otherwise a trigger
+delayed past the move's end would sort, at a moment nobody can
+foresee, what the move or Eric wrote before it. Those are sorted by
+the press below.
+
+- `ingredientSort`, on an ingredient written: only when it is made or
+  its names change (compared as stored, never opened), so the run's
+  own section fill, or a section Eric cleared, sets nothing off; then
+  only one with no section or a recipe-worded first name, with no
+  record for these names.
+- `weekSort`, on a week written near now (its first day from a week
+  before today to two after): the recipes its slots newly plan, not
+  made, by their plain ids; their lines that resolve to no ingredient
+  or only probably (`resolveItem`; a pin, a tie or a name is sure) are
+  asked about and stored as suggestions. One trigger on the week
+  instead of one on recipe notes as well: a line matters once it
+  feeds a list, the decision reads plain fields only, and the notes
+  already carry several triggers.
+- `sortKitchen`, a callable, once over what is there: every ingredient
+  worth asking about, then every unsure line of this and next week's
+  planned recipes. Sort ingredients on the Ingredients screen calls
+  it; stage 2's screen will too.
+
+Each run reads through the records seam and the note text boundary
+(`mcp/tools/kitchen-sort.ts`, not an MCP tool) and writes each batch in
+one transaction. A failure is logged and never retried by the
+platform; nothing was written, so the subject is asked about at the
+next run.
+
+*Stage 2 adds the screen.* The suggestions, open, with Accept and
+Dismiss: each a single merge of the record (`state`, and on Accept
+`seen` of the names the ingredient then has, so the change does not
+ask again) beside the ingredient writes that exist (an `also` name, a
+merge through `ingredientMerge`, a name put first, a section set), and
+assistants' read of open suggestions, labelled `fromWeb` where `web`
+says so and on every suggestion about an ingredient: `web` is set only
+for a recipe's line, an ingredient's names can be an imported recipe's
+words with nothing recording which, and the model's `why` and
+`proposed` come from them (review of #409, 2026-12-14). Until then a
+suggestion is stored and not shown.
 
 **Moving Kitchen to its new data (#392 stage 2c, Eric, 2026-12-05).**
 Kitchen's recipes were written before its ingredients existed, so
@@ -10217,7 +10344,8 @@ error, to be tried again, not a service never set up (review on
 - *Who may ask* is a Worker var, `NOTE_KEY_CALLERS`, exact emails,
   not a domain suffix. The functions that read notes run as three
   accounts: `goblin-titles` (`noteTitle`, `recipeImport`,
-  `importPastedRecipe`),
+  `importPastedRecipe`, and since 2026-12-14 `ingredientSort`,
+  `weekSort` and `sortKitchen`),
   `goblin-runner` (`agentRun`, `attachmentTranscribe`) and the
   default compute account (`mcp`, `itemAssigned`, `noteArrived`,
   `noteHistory`, `proposalAccepted`, `revertRun`, `rerouteRun`).

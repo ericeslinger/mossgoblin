@@ -296,11 +296,20 @@ const time = z.string().describe('ISO 8601 with an offset, e.g. 2026-10-07T21:00
  * the app's callable's (2026-11-14); naming the assistant is the
  * handler's (#142); reading an item's note is agentRun's (2026-11-13);
  * moving Kitchen to its new data is Eric's, from Settings (#392 stage
- * 2c, 2026-12-05), never a tool's.
+ * 2c, 2026-12-05), never a tool's; sorting ingredients is the server's
+ * triggers' and Eric's Sort ingredients (2026-12-14).
  */
 type ToolMethods = Exclude<
   keyof NotesTools,
-  'finishRecipeImport' | 'finishPastedImport' | 'as' | 'answerItem' | 'noteBody' | 'migrateKitchen'
+  | 'finishRecipeImport'
+  | 'finishPastedImport'
+  | 'as'
+  | 'answerItem'
+  | 'noteBody'
+  | 'migrateKitchen'
+  | 'sortIngredients'
+  | 'sortRecipeLines'
+  | 'sortKitchen'
 >;
 export type ToolsApi = {
   [K in ToolMethods]: (args: Parameters<NotesTools[K]>[0]) => Promise<unknown>;

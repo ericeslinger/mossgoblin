@@ -721,6 +721,13 @@ describe('the registered records', () => {
         sealed: true,
         version: 1,
       },
+      {
+        kind: 'kitchenSuggestion',
+        collection: 'kitchenSuggestions',
+        label: 'kitchen suggestions',
+        sealed: true,
+        version: 1,
+      },
     ]);
     expect(CENSUS_KINDS).toContain('habitLog');
     expect(CENSUS_KINDS).not.toContain('habit');

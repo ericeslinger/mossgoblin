@@ -855,3 +855,46 @@ describe('KitchenWeek, its slots', () => {
     );
   });
 });
+
+// Sorting Kitchen's ingredients (2026-12-14): the server writes a
+// suggestion; stage 2's app answers it with one merge of its state.
+describe('KitchenSuggestion, its own cases', () => {
+  const { owner, seed } = within(() => registry);
+  const at = 'users/owner/kitchenSuggestions/k-' + 'M'.repeat(22);
+  const base = (over: object = {}) => ({
+    v: 1,
+    about: 'ingredient',
+    ingredient: 'i-' + 'A'.repeat(22),
+    seen: 'S'.repeat(22),
+    name: SEALED_STAND_IN,
+    state: 'open',
+    createdAt: new Date(),
+    updatedAt: new Date(),
+    updatedBy: 'claude',
+    agent: 'Mossgoblin',
+    ...over,
+  });
+
+  it('is taken or dismissed with one merge of its state', async () => {
+    await seed(at, base());
+    const ref = owner().doc(at);
+    await assertSucceeds(
+      ref.set({ state: 'dismissed', updatedAt: new Date(), updatedBy: 'user' }, { merge: true }),
+    );
+    await assertSucceeds(
+      ref.set(
+        { state: 'taken', seen: 'T'.repeat(22), updatedAt: new Date(), updatedBy: 'user' },
+        { merge: true },
+      ),
+    );
+  });
+
+  it('refuses a state or subject it does not know, and an id or digest of another size', async () => {
+    const ref = owner().doc(at);
+    await assertFails(ref.set(base({ state: 'maybe' })));
+    await assertFails(ref.set(base({ about: 'recipe' })));
+    await assertFails(ref.set(base({ seen: 'S'.repeat(21) })));
+    await assertFails(ref.set(base({ same: 'olive oil' })));
+    await assertFails(ref.set(base({ filled: false })));
+  });
+});

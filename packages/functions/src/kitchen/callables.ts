@@ -11,8 +11,10 @@ import { logger } from 'firebase-functions/v2';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import { NotesTools, ToolError } from '../mcp/tools';
 import type { MigrateArgs, MigrateResult } from '../mcp/tools/migrate-kitchen';
+import { type SortCounts, type Sorter, noSortCounts } from '../mcp/tools/kitchen-sort';
 import { recipeExtractor } from './reader';
 import { MAX_PASTED_CHARS, readPastedRecipe } from './recipe-import';
+import { kitchenSorter } from './sorter';
 
 export const importPastedRecipe = onCall(
   { serviceAccount: 'goblin-titles@', memory: '512MiB', timeoutSeconds: 300 },
@@ -118,6 +120,49 @@ export async function migrateKitchenFor(
       planLines: result.plan.counts.lines,
     });
     return result;
+  } catch (err) {
+    if (err instanceof ToolError) throw new HttpsError('failed-precondition', err.message);
+    throw err;
+  }
+}
+
+/**
+ * Sort ingredients (Eric, 2026-12-14; DESIGN.md, Kitchen, Sorting
+ * ingredients): once over what is there, every ingredient with no
+ * section or a recipe-worded name, then every line of this and next
+ * week's planned recipes no ingredient surely is, each not asked about
+ * yet for its words, at most SORT_RUN_MAX a press. Eric presses it on
+ * the Ingredients screen; stage 2's screen of suggestions will too.
+ * The signed-in uid's own data only. As the account the Claude
+ * federation rule trusts; no trigger runs it and it has no retry.
+ */
+export const sortKitchen = onCall(
+  { serviceAccount: 'goblin-titles@', memory: '512MiB', timeoutSeconds: 540 },
+  (request) =>
+    sortKitchenFor(request, (uid) => new NotesTools(getFirestore(), uid), kitchenSorter()),
+);
+
+/** What sortKitchenFor needs of NotesTools: the run itself. */
+export interface KitchenSorting {
+  sortKitchen(sorter: Sorter): Promise<SortCounts>;
+}
+
+/**
+ * The callable's handler, apart so a spec can call it: no uid, nothing
+ * is read; no sorter here, nothing is asked (`off: 'no sorter'`); a
+ * ToolError said as `failed-precondition`. Answers counts only.
+ */
+export async function sortKitchenFor(
+  request: { auth?: { uid: string } | undefined },
+  tools: (uid: string) => KitchenSorting,
+  sorter: Sorter | null,
+): Promise<SortCounts> {
+  if (!request.auth) throw new HttpsError('unauthenticated', 'Sign in first.');
+  if (!sorter) return { ...noSortCounts(), off: 'no sorter' };
+  try {
+    const counts = await tools(request.auth.uid).sortKitchen(sorter);
+    logger.info('sortKitchen', { ...counts });
+    return counts;
   } catch (err) {
     if (err instanceof ToolError) throw new HttpsError('failed-precondition', err.message);
     throw err;
