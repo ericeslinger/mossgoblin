@@ -136,10 +136,13 @@ test('Shopping sums the week by the dozen, under his sections', async ({ page })
   await expect(more).toBeFocused();
   await expect(list.getByText(/^4 eggs/)).toBeHidden();
 
+  // A tick is a click, never check(): the row leaves for Bought, and
+  // check() then waits on a box that is gone when the cache is quick
+  // (2026-12-14). What follows each one says where the row went.
   // A dozen bought: it folds into Bought, closed, Done shopping beside
   // it; opened, the eggs are there, ticked, and it stays open after a
   // reload on this device.
-  await dairy.getByRole('checkbox', { name: 'dozen eggs', exact: true }).check();
+  await dairy.getByRole('checkbox', { name: 'dozen eggs', exact: true }).click();
   const fold = list.getByRole('button', { name: 'Bought (1)' });
   await expect(fold).toHaveAttribute('aria-expanded', 'false');
   await expect(list.getByRole('list', { name: 'Bought' })).toBeHidden();
@@ -157,10 +160,10 @@ test('Shopping sums the week by the dozen, under his sections', async ({ page })
     { timeout: 15_000 },
   );
   // A tick undone there puts the eggs back on the list, and again.
-  await bought.getByRole('checkbox', { name: 'dozen eggs', exact: true }).uncheck();
+  await bought.getByRole('checkbox', { name: 'dozen eggs', exact: true }).click();
   await expect(dairy.getByRole('checkbox', { name: 'dozen eggs', exact: true })).not.toBeChecked();
   await expect(list.getByRole('button', { name: /^Bought/ })).toHaveCount(0);
-  await dairy.getByRole('checkbox', { name: 'dozen eggs', exact: true }).check();
+  await dairy.getByRole('checkbox', { name: 'dozen eggs', exact: true }).click();
   await expect(bought).toContainText('dozen eggs');
   await letItSave(page);
   // Then the quiche is planned, wanting six more.

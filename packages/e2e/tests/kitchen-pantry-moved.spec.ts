@@ -212,7 +212,7 @@ test('On hand and the grocery list move, and Kitchen reads them there', async ({
 
   // A tick sinks the flour to Bought (opened here); Done shopping makes
   // it had and clears the list's ticks; Undo puts the tick back.
-  await list.getByRole('checkbox', { name: '2 cups flour' }).check();
+  await list.getByRole('checkbox', { name: '2 cups flour' }).click();
   await list.getByRole('button', { name: 'Bought (1)' }).click();
   await expect(list.getByRole('list', { name: 'Bought' })).toContainText('2 cups flour');
   await list.getByRole('button', { name: 'Done shopping' }).click();
