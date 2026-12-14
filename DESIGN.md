@@ -3845,7 +3845,7 @@ deleted at that move. Binning old lists is a later stage.
   his done items, with Undo for the list entries only, as before.
   Sections move with up and down buttons. Add takes his own item and,
   if he likes, a section. Since 2026-12-14 (Eric, on his phone: "This
-  is awful"; five rows to a screen, each three lines of buttons) the
+  is awful"; six rows to a screen, each three lines of buttons) the
   screen is a list to shop from, one hand, glancing: a row is its tick
   (the whole row but More, 44 px), its words, the measure small beside
   them, and More, which opens under the row as the podcast queue's
@@ -3860,9 +3860,13 @@ deleted at that move. Binning old lists is a later stage.
   foot, the concept header's fold, its words the counts ("Bought (5),
   not needed (1)"), closed by default and as this device last left it
   (`goblin.shoppingBoughtOpen`, local only), with Done shopping beside
-  it, shown while it is closed; a tick is undone in it. Don't need
-  takes the row off the list, so focus goes on as after a tick, and
-  Need it puts it back with focus on its box. Section headings are
+  it, shown while it is closed; a tick is undone in it. A row under
+  Not needed has Need it and nothing else, on purpose: the fold is for
+  undoing, and Every week, the dishes' lines and Sort it are in More
+  while the row is on the list, before Don't need or after Need it
+  (review of #408). Don't need takes the row off the list, so focus
+  goes on as after a tick, and Need it puts it back with focus on its
+  box; either waits for the list to have the change. Section headings are
   plain; Reorder sections, at the foot with two sections or more,
   turns the list into its sections with Move up and Move down and
   Done, as Arrange Home turns Home into its tiles (buttons, not

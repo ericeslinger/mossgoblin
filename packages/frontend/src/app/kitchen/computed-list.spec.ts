@@ -327,6 +327,38 @@ describe('ComputedList (#392 stage 4a)', () => {
       expect(box('i-garlic').checked).toBe(false);
     });
 
+    // Review of #408 (2026-12-14): the target can be on the screen
+    // before the cache's snapshot, on an element the snapshot removes.
+    it('waits for a late snapshot before focusing what the act redraws', async () => {
+      const late = async (fixture: { detectChanges(): void }, list: WeekList) => {
+        await new Promise((done) => setTimeout(done, 120));
+        shopping.list.set(list);
+        fixture.detectChanges();
+        await new Promise((done) => setTimeout(done, 200));
+      };
+      const { el, fixture, shopping } = setup(weekList([onions, milk]));
+      // Don't need on Produce's only row: its own heading is computed-0
+      // until the snapshot, and Dairy's after.
+      more(el, fixture, '2 onions');
+      button(el, "Don't need 2 onions")!.click();
+      await fixture.whenStable();
+      await late(fixture, weekList([{ ...onions, state: 'skipped' }, milk]));
+      expect(document.activeElement?.textContent?.trim()).toBe('Dairy');
+      expect(document.activeElement?.isConnected).toBe(true);
+      // Untick the only bought row: tick-<key> is its box in Bought
+      // until the snapshot, and its box on the list after.
+      shopping.list.set(weekList([{ ...onions, state: 'bought' }, milk]));
+      fixture.detectChanges();
+      el.querySelector<HTMLButtonElement>('#computed-bought')!.click();
+      fixture.detectChanges();
+      el.querySelector<HTMLInputElement>('[id="tick-i-onions"]')!.click();
+      await fixture.whenStable();
+      await late(fixture, weekList([onions, milk]));
+      const box = el.querySelector<HTMLInputElement>('[id="tick-i-onions"]')!;
+      expect(document.activeElement).toBe(box);
+      expect(box.checked).toBe(false);
+    });
+
     it('moves focus to Undo after Done shopping, and says the list is cleared', async () => {
       const { el, fixture } = setup(weekList([{ ...onions, state: 'bought' }]));
       button(el, 'Done shopping')!.click();

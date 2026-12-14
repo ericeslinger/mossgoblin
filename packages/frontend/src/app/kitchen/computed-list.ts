@@ -672,8 +672,20 @@ export class ComputedList {
   protected tick(row: NeedRow, bought: boolean): void {
     const next = bought ? this.nextFocus(this.open(), row) : this.afterLeaving(row, 'got');
     if (this.menu() === row.key) this.menu.set(undefined);
-    this.said.set(this.shopping.tick(row, bought) ?? '');
-    this.focus(next);
+    const refused = this.shopping.tick(row, bought);
+    this.said.set(refused ?? '');
+    this.focus(next, refused ? undefined : this.left(row, bought ? 'open' : 'bought'));
+  }
+
+  /**
+   * True once `row` is no longer in `state` on the list as drawn from:
+   * what a focus after an act waits for, since its target can be there
+   * beforehand on an element the cache's snapshot then removes (a
+   * leaving section's heading, a row's box in Bought; review of #408,
+   * 2026-12-14).
+   */
+  private left(row: NeedRow, state: NeedRow['state']): () => boolean {
+    return () => this.shopping.list()?.rows.find((r) => r.key === row.key)?.state !== state;
   }
 
   /**
@@ -717,15 +729,25 @@ export class ComputedList {
    * only when the cache's snapshot has it, a moment after the act, and
    * a section moved is redrawn then too; so an element missing or
    * disabled, or not yet `ready`, is looked for again for up to a
-   * second before the add field takes focus (2026-12-14).
+   * second before the add field takes focus (2026-12-14). Once a wait
+   * for `ready` ends, one more turn lets the screen draw what changed
+   * before the element is looked for.
    */
   private focus(id: string, ready: () => boolean = () => true): void {
     const find = (x: string) =>
       [...this.host.nativeElement.querySelectorAll<HTMLElement>('[id]')].find((e) => e.id === x);
     clearTimeout(this.refocus);
+    let waited = false;
     const attempt = (tries: number) => {
       const el = find(id);
-      if (el && !(el as HTMLButtonElement).disabled && ready()) return el.focus();
+      const is = ready();
+      if (is && waited) {
+        waited = false;
+        this.refocus = setTimeout(() => attempt(tries), 50);
+        return;
+      }
+      if (!is) waited = true;
+      if (el && !(el as HTMLButtonElement).disabled && is) return el.focus();
       if (tries > 0) {
         this.refocus = setTimeout(() => attempt(tries - 1), 50);
         return;
@@ -781,7 +803,7 @@ export class ComputedList {
       refused ??
         (skipped ? `${row.words}: not needed this week.` : `${row.words} is back on the list.`),
     );
-    this.focus(next);
+    this.focus(next, refused ? undefined : this.left(row, skipped ? 'open' : 'skipped'));
   }
 
   protected want(row: NeedRow): void {
