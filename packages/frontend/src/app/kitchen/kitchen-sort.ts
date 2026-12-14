@@ -48,14 +48,17 @@ export function sortWords(r: KitchenSortResult): string {
     case 'not moved':
       return 'Ingredients are sorted once Kitchen has moved to its new data (Settings, Modules, Kitchen).';
     case 'no key':
-      return 'Your data key is not on the server yet; try again in a minute.';
+      // Said in his terms, not the key's (carried from the UI review of
+      // #409, 2026-12-14).
+      return 'Sorting could not read your ingredients yet; try again in a minute.';
     case 'no sorter':
       return 'Sorting is not set up on this server.';
   }
   if (!r.asked && !r.left) return 'Nothing new to sort.';
   const parts: string[] = [];
   if (r.filled) parts.push(`${count(r.filled, 'ingredient')} filed under a section`);
-  if (r.offered) parts.push(`${count(r.offered, 'suggestion')} kept to show you later`);
+  // Shown under Suggestions, just below (stage 2, 2026-12-14).
+  if (r.offered) parts.push(`${count(r.offered, 'suggestion')} to look at below`);
   // "Looked at", never "Sorted": the count is what was asked about, and
   // an item with no usable answer reads as one that failed, since there
   // is nothing different to do about it (UI review of #409, 2026-12-14).
@@ -74,7 +77,7 @@ export function sortWords(r: KitchenSortResult): string {
  * ingredient with no section or a name in recipe words and every line
  * of this and next week's planned recipes no ingredient surely is. The
  * server files a section alone only where there is none; what else it
- * suggests is kept for the screen that will show it (stage 2). Needs
+ * suggests is shown under it, in Suggestions (stage 2). Needs
  * the network and says so; nothing else waits on it. Its status region
  * is on the page from the start, so what it says is announced.
  */

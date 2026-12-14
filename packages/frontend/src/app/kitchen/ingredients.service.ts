@@ -218,7 +218,11 @@ export class IngredientsService {
    * Refused without the key, before the ingredients are read, or when
    * one has the name already. Gives its id, or why not.
    */
-  add(name: string, extra: readonly string[] = []): { id: string } | { refused: string } {
+  add(
+    name: string,
+    extra: readonly string[] = [],
+    opts: { section?: string; alongside?: readonly RecordBatchWrite[] } = {},
+  ): { id: string } | { refused: string } {
     const uid = this.auth.user()?.uid;
     const key = this.keys.key();
     const names = cleanNames([name, ...extra]);
@@ -233,22 +237,44 @@ export class IngredientsService {
     const id = ingredientId(key, names[0]);
     if (this.find(id)) return { refused: `${names[0]} is here already.` };
     const now = new Date();
-    this.report(
-      this.store.create(uid, id, {
-        names: names.slice(0, INGREDIENT_NAMES_MAX),
-        createdAt: now,
-        updatedAt: now,
-        updatedBy: 'user',
-      }),
-    );
+    const section = opts.section?.replace(/\s+/g, ' ').trim();
+    const data = {
+      names: names.slice(0, INGREDIENT_NAMES_MAX),
+      ...(section ? { section } : {}),
+      createdAt: now,
+      updatedAt: now,
+      updatedBy: 'user',
+    };
+    if (!opts.alongside?.length) {
+      this.report(this.store.create(uid, id, data));
+      return { id };
+    }
+    // With a suggestion's answer beside it (2026-12-14): one batch, all or none.
+    try {
+      this.report(
+        this.stores.batch(uid, [
+          { def: IngredientDef, id, set: data, create: true },
+          ...opts.alongside,
+        ]),
+      );
+    } catch (err) {
+      console.warn('ingredient not added', err);
+      return { refused: 'Not added: try again in a moment.' };
+    }
     return { id };
   }
 
   /**
    * Changes ingredient `id` as `change` says: one merge of the fields
-   * named, a field set to null taken off. Gives why not, or undefined.
+   * named, a field set to null taken off. `alongside`, other records'
+   * writes (a suggestion's answer, 2026-12-14), go in one batch with it,
+   * all or none. Gives why not, or undefined.
    */
-  update(id: string, change: IngredientChange): Refusal {
+  update(
+    id: string,
+    change: IngredientChange,
+    alongside: readonly RecordBatchWrite[] = [],
+  ): Refusal {
     const uid = this.auth.user()?.uid;
     if (!uid) return 'One moment: you are not signed in yet.';
     // Stage 2b sets only `always`: taking it off leaves another stock as it is.
@@ -258,14 +284,22 @@ export class IngredientsService {
         : change,
     );
     if ('refused' in made) return made.refused;
-    this.report(
-      this.store.write(
-        uid,
-        id,
-        { ...made.set, updatedAt: new Date(), updatedBy: 'user' },
-        { remove: made.remove },
-      ),
-    );
+    const set = { ...made.set, updatedAt: new Date(), updatedBy: 'user' };
+    if (!alongside.length) {
+      this.report(this.store.write(uid, id, set, { remove: made.remove }));
+      return undefined;
+    }
+    try {
+      this.report(
+        this.stores.batch(uid, [
+          { def: IngredientDef, id, set, remove: made.remove },
+          ...alongside,
+        ]),
+      );
+    } catch (err) {
+      console.warn('ingredient not changed', err);
+      return 'Not saved: try again in a moment.';
+    }
     return undefined;
   }
 
@@ -280,10 +314,11 @@ export class IngredientsService {
    * recipe's pin to `gone` stands as a pin to `keep`, and its tie stands
    * while the line names `keep`. `names` is written whole from what this
    * device holds: a name another device added to either and this one has
-   * not heard yet is lost (DESIGN.md, Merging two ingredients). Gives
-   * why not, or undefined.
+   * not heard yet is lost (DESIGN.md, Merging two ingredients).
+   * `alongside`, other records' writes (a suggestion's answer,
+   * 2026-12-14), go in the same batch. Gives why not, or undefined.
    */
-  merge(keep: string, gone: string): Refusal {
+  merge(keep: string, gone: string, alongside: readonly RecordBatchWrite[] = []): Refusal {
     const uid = this.auth.user()?.uid;
     const k = this.find(keep);
     const g = this.find(gone);
@@ -302,6 +337,7 @@ export class IngredientsService {
         id: r.id,
         set: { from: r.from, ...stamp },
       })),
+      ...alongside,
     ];
     try {
       this.report(this.stores.batch(uid, writes, [{ def: IngredientDef, id: gone }]));

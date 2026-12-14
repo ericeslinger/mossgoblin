@@ -45,7 +45,7 @@ describe('KitchenSort', () => {
     await press();
     expect(api.sort).toHaveBeenCalledTimes(1);
     expect(status()).toBe(
-      'Looked at 3: 2 ingredients filed under a section, 1 suggestion kept to show you later.',
+      'Looked at 3: 2 ingredients filed under a section, 1 suggestion to look at below.',
     );
   });
 

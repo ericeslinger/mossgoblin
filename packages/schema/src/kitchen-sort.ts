@@ -22,7 +22,17 @@
 // dismisses (stage 2).
 import { z } from 'zod';
 import { normalizeName } from './concepts';
-import { INGREDIENT_ID, INGREDIENT_NAME_MAX, INGREDIENT_TEXT_STORED_MAX } from './ingredients';
+import {
+  INGREDIENT_ID,
+  INGREDIENT_NAMES_MAX,
+  INGREDIENT_NAME_MAX,
+  INGREDIENT_TEXT_STORED_MAX,
+  type NamesIndex,
+  cleanNames,
+  resolveItem,
+  unlinkedName,
+} from './ingredients';
+import { matchKey } from './match';
 import { TO_SORT } from './kitchen-week';
 import { AgentName, Author, Timestamp } from './model';
 import { unitOf } from './recipes';
@@ -567,4 +577,158 @@ export function sortOutcome(c: SortCandidate, a: SortAnswer): SortOutcome {
     record: { ...record, ...offers, state: offered ? 'open' : 'none' },
     ...(fill ? { fill } : {}),
   };
+}
+
+/**
+ * What Accept on an open suggestion would do, checked against the
+ * ingredients as they are now (stage 2, 2026-12-14; DESIGN.md, Sorting
+ * ingredients). Shared by the Ingredients screen, which shows and
+ * answers it, and list_kitchen_suggestions, which reads it to an
+ * assistant, so the two pass over the same records.
+ *
+ * - `merge`: ingredient `gone` (the subject) is the same as `keep`;
+ *   Accept merges it there (`ingredientMerge`), confirmed first.
+ * - `rename`: the subject's `name` put first, its old names kept as
+ *   Also called, and or its `section` set (a new one the model
+ *   proposed, offered only while it has none).
+ * - `also`: a line is ingredient `ingredient`; Accept gives it `name`,
+ *   the line's item, as another name, so every recipe's line with those
+ *   words counts as it.
+ * - `add`: a line is no ingredient of his yet; Accept makes one with
+ *   `names` (the cleaner name, then the item as written when it keys
+ *   differently, as the move to new data names one) under `section`.
+ */
+export type SuggestionAct =
+  | { act: 'merge'; keep: string; gone: string }
+  | { act: 'rename'; ingredient: string; names?: string[]; section?: string }
+  | { act: 'also'; ingredient: string; name: string }
+  | { act: 'add'; names: string[]; section?: string };
+
+/** An open suggestion that still applies, as it is shown and answered. */
+export type ShownSuggestion = SuggestionAct & {
+  /** The record's id. */
+  id: string;
+  about: 'ingredient' | 'line';
+  /** About an ingredient: its id. About a line: the line as written and its recipe's id. */
+  subject?: string;
+  item?: string;
+  recipe?: string;
+  /** The words came from a recipe imported from a page (`web`). */
+  web: boolean;
+  /** The section offered is one no ingredient has yet. */
+  newSection: boolean;
+  /** Why the model proposed a new section, when it did. */
+  why?: string;
+};
+
+/** The ingredients as an open suggestion is checked against them. */
+export interface SuggestionIngredients {
+  list: readonly { id: string; names: readonly string[]; section?: string }[];
+  index: NamesIndex;
+}
+
+/** Text squashed and trimmed, '' for none. */
+const textOf = (v: unknown) => (typeof v === 'string' ? squash(v) : '');
+
+/**
+ * Suggestion `rec` as Eric is shown it, or undefined when it is to be
+ * passed over (2026-12-14): not open; about an ingredient that is gone
+ * (merged away or deleted) or whose names are no longer those it was
+ * asked about with (`seenOf`, the key's `sortSeen`: the server asks
+ * again about new names); about a line some ingredient now surely is
+ * (by name; a recipe's pin is that recipe's alone and is not read
+ * here); or with nothing it offers still applying. An offer applies
+ * while: the ingredient it names is there and is not the subject; a
+ * name is not already the first and names no other ingredient, with
+ * room for it; a new section only while the subject has none.
+ */
+export function shownSuggestion(
+  rec: { id: string; value: KitchenSuggestionValue },
+  ings: SuggestionIngredients,
+  seenOf: (names: readonly string[]) => string,
+): ShownSuggestion | undefined {
+  const v = rec.value;
+  if (v.state !== 'open') return undefined;
+  const find = (id: string | undefined) =>
+    id === undefined ? undefined : ings.list.find((i) => i.id === id);
+  const owner = (name: string) => {
+    const k = matchKey(name);
+    return ings.index.clashes.has(k) ? null : ings.index.byKey.get(k);
+  };
+  const name = textOf(v.name);
+  const proposed = textOf(v.proposed);
+  const why = textOf(v.why);
+  const hasSection = (s: string) =>
+    ings.list.some((i) => i.section && normalizeName(i.section) === normalizeName(s));
+  const base = { id: rec.id, about: v.about, web: v.web === true };
+  if (v.about === 'ingredient') {
+    const subject = find(v.ingredient);
+    if (!subject || seenOf(subject.names) !== v.seen) return undefined;
+    const keep = find(v.same);
+    if (keep && keep.id !== subject.id) {
+      return {
+        ...base,
+        subject: subject.id,
+        newSection: false,
+        act: 'merge',
+        keep: keep.id,
+        gone: subject.id,
+      };
+    }
+    const out: ShownSuggestion = {
+      ...base,
+      subject: subject.id,
+      newSection: false,
+      act: 'rename',
+      ingredient: subject.id,
+    };
+    const by = name ? owner(name) : undefined;
+    if (
+      name &&
+      matchKey(name) !== matchKey(subject.names[0]) &&
+      (by === undefined || by === subject.id)
+    ) {
+      const names = cleanNames([name, ...subject.names]);
+      if (names.length <= INGREDIENT_NAMES_MAX) out.names = names;
+    }
+    if (proposed && !subject.section?.trim()) {
+      out.section = proposed;
+      out.newSection = !hasSection(proposed);
+      if (why) out.why = why;
+    }
+    return out.names || out.section ? out : undefined;
+  }
+  const item = textOf(v.item);
+  if (!item) return undefined;
+  const r = resolveItem(item, ings.index);
+  if (r.ingredient && r.how !== 'probably') return undefined;
+  const plain = squash(unlinkedName(r.item || item));
+  if (!plain) return undefined;
+  const line = { ...base, item, ...(v.recipe ? { recipe: v.recipe } : {}) };
+  const keep = find(v.same);
+  if (keep) {
+    if (owner(plain) !== undefined || keep.names.length >= INGREDIENT_NAMES_MAX) return undefined;
+    return { ...line, newSection: false, act: 'also', ingredient: keep.id, name: plain };
+  }
+  const first = name || plain;
+  const names = cleanNames([first, plain]);
+  if (names.some((n) => owner(n) !== undefined)) return undefined;
+  const section = textOf(v.section) || proposed;
+  return {
+    ...line,
+    act: 'add',
+    names,
+    ...(section ? { section } : {}),
+    newSection: !!section && !textOf(v.section) && !hasSection(section),
+    ...(section && !textOf(v.section) && why ? { why } : {}),
+  };
+}
+
+/** The open suggestions that still apply (`shownSuggestion`), in the order given. */
+export function shownSuggestions(
+  recs: readonly { id: string; value: KitchenSuggestionValue }[],
+  ings: SuggestionIngredients,
+  seenOf: (names: readonly string[]) => string,
+): ShownSuggestion[] {
+  return recs.flatMap((r) => shownSuggestion(r, ings, seenOf) ?? []);
 }

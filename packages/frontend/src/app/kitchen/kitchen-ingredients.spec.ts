@@ -1,3 +1,4 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { ModulesService } from '../modules/modules.service';
@@ -6,6 +7,7 @@ import { FakeIngredients, FakeModules, FakeNotes } from '../testing/fakes';
 import { type IngredientRow, IngredientsService } from './ingredients.service';
 import { KitchenIngredients } from './kitchen-ingredients';
 import { KITCHEN_SORT_API } from './kitchen-sort';
+import { KitchenSuggestionsService } from './kitchen-suggestions.service';
 
 // Kitchen's ingredients screen (#392 stage 2b, 2026-12-05).
 
@@ -27,6 +29,7 @@ async function render(list: IngredientRow[], kitchen = true) {
       { provide: ModulesService, useValue: modules },
       { provide: NotesService, useValue: notes },
       { provide: KITCHEN_SORT_API, useValue: { sort: vi.fn() } },
+      { provide: KitchenSuggestionsService, useValue: { shown: signal([]) } },
     ],
   });
   const fixture = TestBed.createComponent(KitchenIngredients);
