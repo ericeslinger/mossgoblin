@@ -42,6 +42,12 @@ const wroteAt = (time: string): number | undefined => {
 
 /** Two tries of one batch (60 s each) and the reads around them fit inside. */
 const SORT_TIMEOUT_SECONDS = 180;
+/**
+ * A week's run can be three batches (120 lines), so it gets the most
+ * an event function may have (review of #409, 2026-12-14); cut short,
+ * what was not asked about waits for the next run.
+ */
+const WEEK_SORT_TIMEOUT_SECONDS = 540;
 
 /**
  * An ingredient made or renamed (2026-12-14; DESIGN.md, Kitchen,
@@ -90,7 +96,7 @@ export const weekSort = onDocumentWritten(
     document: 'users/{uid}/kitchenWeeks/{start}',
     serviceAccount: 'goblin-titles@',
     memory: '512MiB',
-    timeoutSeconds: SORT_TIMEOUT_SECONDS,
+    timeoutSeconds: WEEK_SORT_TIMEOUT_SECONDS,
   },
   async (event) => {
     const { uid, start } = event.params;

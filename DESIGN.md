@@ -3632,7 +3632,11 @@ Dismiss: each a single merge of the record (`state`, and on Accept
 ask again) beside the ingredient writes that exist (an `also` name, a
 merge through `ingredientMerge`, a name put first, a section set), and
 assistants' read of open suggestions, labelled `fromWeb` where `web`
-says so. Until then a suggestion is stored and not shown.
+says so and on every suggestion about an ingredient: `web` is set only
+for a recipe's line, an ingredient's names can be an imported recipe's
+words with nothing recording which, and the model's `why` and
+`proposed` come from them (review of #409, 2026-12-14). Until then a
+suggestion is stored and not shown.
 
 **Moving Kitchen to its new data (#392 stage 2c, Eric, 2026-12-05).**
 Kitchen's recipes were written before its ingredients existed, so
