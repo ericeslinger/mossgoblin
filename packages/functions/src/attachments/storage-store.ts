@@ -2,7 +2,7 @@ import { paths } from '@mossgoblin/schema';
 import { FieldValue, type Firestore } from 'firebase-admin/firestore';
 import type { Bucket } from '@google-cloud/storage';
 import { dirname } from 'node:path';
-import type { ImportStore } from './import';
+import type { ImportStore } from './import-link';
 import type { ImagePrep, TranscribeStore } from './transcribe';
 import sharp from 'sharp';
 import { THUMB_SIZE, type TextExtractor, type Thumbnailer, type UploadStore } from './process';

@@ -29,8 +29,10 @@ import { ModulesService } from '../modules/modules.service';
 import { NotesService } from '../notes/notes.service';
 import { NOW, SESSION_STORAGE, STORAGE } from '../platform/platform';
 import { VISITED_KEY } from './visited-key';
+import { callableMessage } from '../platform/callable-message';
 import { ReadingService } from '../reading/reading.service';
-import { ReaderService, callableMessage } from './reader.service';
+import { ItemsAtHand } from './items-at-hand';
+import { ReaderService } from './reader.service';
 import { ALL, SAVED, type Shelf2, shelfParam } from './shelves';
 import { type ItemRecord, toItem } from './item-record';
 import {
@@ -353,6 +355,7 @@ export class ItemsService {
   );
 
   constructor() {
+    inject(ItemsAtHand).offer(this.items);
     // Each show's newest episodes (#245), a listener per show, started
     // and stopped as shows are followed, moved and unfollowed.
     effect(() => {

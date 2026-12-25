@@ -1031,6 +1031,27 @@ const plainWords = (s: string) =>
     .trim()
     .toLowerCase();
 
+/** What sites put between an article's title and their own name, spaces around it. */
+const TITLE_JOIN = / [|\-–—·•«»] /;
+
+/**
+ * Whether a heading is the title again: the whole of it, or all of it
+ * but the site's name before or after (2026-12-25: a saved link is
+ * named by its page's <title>, "The article | The site").
+ */
+function isTitle(heading: string, title: string): boolean {
+  const h = plainWords(heading);
+  const t = plainWords(title);
+  if (!h || !t.includes(h)) return false;
+  const before = t.slice(0, t.length - h.length);
+  const after = t.slice(h.length);
+  return (
+    h === t ||
+    (t.startsWith(h) && after.search(TITLE_JOIN) === 0) ||
+    (t.endsWith(h) && TITLE_JOIN.test(before.slice(-3)))
+  );
+}
+
 /** Repeats count only for blocks this long: a short line can recur on purpose. */
 const REPEAT_MIN = 40;
 /** How many blocks open an article, for repeats. */
@@ -1038,7 +1059,8 @@ const OPENING = 3;
 
 /**
  * The reader's markdown tidied: a first heading that is the item's own
- * title goes (the app shows the title above), a paragraph of 40 or more
+ * title, the site's name beside it or not, goes (the app shows the
+ * title above), a paragraph of 40 or more
  * characters or an image printed again exactly goes when it is right
  * after itself or repeats the first blocks near the top (a dek twice, a
  * lead image twice), and a heading left with nothing under it goes.
@@ -1073,7 +1095,7 @@ export function tidyMarkdown(md: string, title?: string): string {
   for (const block of blocks) {
     if (!titled && isHeading(block)) {
       titled = true;
-      if (plainWords(block) === plainWords(title!)) continue;
+      if (isTitle(block, title!)) continue;
     }
     // A line of one image printed twice ("![a](u) ![a](u)") is the image once.
     const b = isImage(block) ? [...new Set(block.split(/ (?=\[?!\[)/))].join(' ') : block;

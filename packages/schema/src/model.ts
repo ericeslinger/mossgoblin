@@ -648,6 +648,10 @@ export const ATTACHMENT_TYPES = [
   'application/pdf',
 ] as const;
 
+/** Reader mode on an article (#163) and a saved link (2026-12-25): asked, claimed, kept, or why not. */
+export const ReaderState = z.enum(['requested', 'working', 'done', 'failed']);
+export type ReaderState = z.infer<typeof ReaderState>;
+
 /**
  * A file or link kept in the garden (#43), under `attachments`. Images
  * and PDFs live in Storage at `path` (users/{uid}/attachments/{id}/...);
@@ -682,6 +686,14 @@ export const Attachment = z.object({
   pages: z.number().optional(),
   /** Links: why the page could not be imported, if it could not (#48). */
   importError: z.string().optional(),
+  /**
+   * Links (2026-12-25): the page's article as markdown, to read in the
+   * app, named and meant as a feed item's: set only by functions, and
+   * kept here so it reads offline.
+   */
+  readerState: ReaderState.optional(),
+  readerContent: z.string().optional(),
+  readerError: z.string().optional(),
   /**
    * Transcription (#47): the app asks with 'requested'; a function
    * claims it ('working'), then writes a note of Claude's transcription
@@ -772,10 +784,6 @@ export const Enclosure = z.object({
   seconds: z.number().int().nonnegative().optional(),
 });
 export type Enclosure = z.infer<typeof Enclosure>;
-
-/** Reader mode on an item (#163): asked, claimed, kept, or why not. */
-export const ReaderState = z.enum(['requested', 'working', 'done', 'failed']);
-export type ReaderState = z.infer<typeof ReaderState>;
 
 /**
  * One article from a feed (#159), under `feedItems`, written by the

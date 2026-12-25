@@ -847,17 +847,57 @@ global unicast, less 6to4 and Teredo; imported page text is capped
 like PDF text; search reads texts eight at a time; and the tool
 descriptions say the text is web or file content, never instructions.
 
+*The page's article (2026-12-25).* A link opens in the app now (the
+app half, below), so importing a page also keeps its article on the
+record, under the feed item's names (`readerState`, `readerContent`,
+`readerError`), set only by functions; on the record, not in a file,
+so it reads offline through the Firestore cache. It is reader mode's
+own reading (`readerMarkdown`, the 100k cap, hidden text dropped, the
+page's charset); a plain text page is its words, escaped. A page with
+no article to find is imported all the same, `readerState: 'failed'`
+beside its text and title. No quota: the page is fetched anyway. What
+a link becomes is `attachments/import-link.ts`, apart from the guarded
+fetch in `import.ts`. `fetchSavedArticle` (`onCall`, `attachmentId`)
+does it for a link saved before this, or one whose fetch failed: the
+gardener's own `link` record only, claimed as reader mode's
+`fetchArticle` is and counted with it (fifty a day, `articles`). A
+record with its text keeps that text and never gains an
+`importError`; one without is imported whole, and a success clears
+its `importError`. In the emulator both read the stand-in's fixture
+pages. The MCP tools are as they were: `get_attachment_text` reads
+the text file, and no result carries `readerContent`.
+
 **The reading queue and find in a PDF, app half (#45, #48,
 2026-10-08).** `/reading`, linked from Browse with its unread count
 (since 2026-11-15, #286, from Home's Reading queue tile, which carries
-it), lists what is saved to read later, newest first: a link opens the
-page, a PDF its note or its file, each marked read or unread. A link
+it), lists what is saved to read later, newest first: a link opens as an
+article in the app (since 2026-12-25, below; until then it opened the
+page), a PDF its note or its file, each marked read or unread. A link
 pasted there is written at once as a `link` record (offline too, and
 held until the account restores), and the server fills in its title and
 text. Right Now mentions what has waited unread a week or more. In the
 PDF viewer, Find reads each laid-out page's text from the PDF itself and
 lists the pages that hold every word, scrolling to the first: finding in
 one open PDF never needs the server (Eric, 2026-10-08).
+
+*A link opens as an article (Eric, 2026-12-25: "just the text of the
+article, in the mossgoblin UI", with a button to open the page).*
+`/reading/<id>` (`reading/reading-article.ts`) shows the page's article
+as the Reader shows one, with Mark read and Open the page (a new tab) as
+icons in its header and the site and the day it was saved under the
+title. Both draw the text with `reader/article-body.ts` (`ArticleBody`,
+`articleHtmlOf`), the Reader's images setting included (heard with the
+Reader and Podcasts both off too). Opening marks nothing read: the queue
+is marked by hand, and Right Now counts on it. The Reader's keys work
+where they mean something: v, m and Escape. While the server is still
+importing a link the screen says it is fetching, offline that the text
+comes once online, and after two minutes, or on a failure, why, with
+Open the page and Try again (`fetchSavedArticle`). A link imported
+before articles were kept is asked for as it is opened, once an opening.
+One the server cannot read shows the text the Reader has of it, when
+Save for later put it here and that article is at hand (`ItemsAtHand`,
+which starts none of the Reader's listeners). A link that turned out to
+be a PDF says so and opens as in the queue.
 
 **Google Drive links (#50, 2026-10-08).** A note keeps a Drive link as
 written; no Drive API or scope is used. `driveFile` (editor grammar)
@@ -1146,24 +1186,25 @@ callables keep their own tokens.
 
 **Reminders and the reading queue on the seam (#349, third change,
 2026-12-01).** `REMINDERS_API` and `READING_API` are gone, with their
-fakes. RemindersService listens to `REMINDERS_OPEN` (status in open or
-snoozed) without estimated times and writes with `set`, merged or not
-as before, and `delete`; ReadingService listens to `READING_QUERY`
-(toRead is true) with estimated times, so a link saved offline shows
-at once with its time, and writes with `set`. Their specs, and every
-spec that renders Right Now, give their reminders and reading items to
-`FakeDb` as stored documents, so the queries are run in the specs;
-`remindersTestProviders` takes the `FakeDb`. Habits was meant to move
-in the same change and did not: its service would move as mechanically,
-but its four specs (about 3,200 lines) lean on the old fake, under
-which nothing was heard until a spec pushed it and no write came back
-to a listener. Under `FakeDb` a habit made by `setIf` comes back to the
-habits listener and drives the feelings journal's move on before those
-specs say the habits were heard. It moves in a change of its own, the
-first production caller of `setIf`. Until then `HABITS_API` and
-`FakeHabitsApi` stay, and the habits specs fake only their reminders
-with `FakeDb`, as canned snapshots (`emit`) where a delete must not
-come back.
+fakes (a `READING_API` came back on 2026-12-25 for one callable,
+`fetchSavedArticle`). RemindersService listens to `REMINDERS_OPEN`
+(status in open or snoozed) without estimated times and writes with
+`set`, merged or not as before, and `delete`; ReadingService listens to
+`READING_QUERY` (toRead is true) with estimated times, so a link saved
+offline shows at once with its time, and writes with `set`. Their specs,
+and every spec that renders Right Now, give their reminders and reading
+items to `FakeDb` as stored documents, so the queries are run in the
+specs; `remindersTestProviders` takes the `FakeDb`. Habits was meant to
+move in the same change and did not: its service would move as
+mechanically, but its four specs (about 3,200 lines) lean on the old
+fake, under which nothing was heard until a spec pushed it and no write
+came back to a listener. Under `FakeDb` a habit made by `setIf` comes
+back to the habits listener and drives the feelings journal's move on
+before those specs say the habits were heard. It moves in a change of
+its own, the first production caller of `setIf`. Until then `HABITS_API`
+and `FakeHabitsApi` stay, and the habits specs fake only their reminders
+with `FakeDb`, as canned snapshots (`emit`) where a delete must not come
+back.
 
 **Habits on the seam (#349, fourth change, 2026-12-01).** `HABITS_API`
 and `FakeHabitsApi` are gone. HabitsService listens to the habits and

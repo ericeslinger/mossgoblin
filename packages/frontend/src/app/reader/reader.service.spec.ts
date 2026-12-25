@@ -421,6 +421,22 @@ describe('ReaderService (#159)', () => {
     ]);
   });
 
+  it('hears the settings with both modules off once an article outside them wants them, never the feeds', () => {
+    const { reader, settings, modules, db } = setup();
+    modules.set('reader', false);
+    TestBed.tick();
+    const [settingsHeard, feedsHeard] = [
+      settings.listen.mock.calls.length,
+      db.listenDocs.mock.calls.length,
+    ];
+    reader.wantSettings();
+    TestBed.tick();
+    expect(settings.listen).toHaveBeenCalledTimes(settingsHeard + 1);
+    settings.push({ folderOrder: [], images: false, updatedAt: 1 });
+    expect(reader.images()).toBe(false);
+    expect(db.listenDocs).toHaveBeenCalledTimes(feedsHeard);
+  });
+
   it('marks read on scroll only when switched on (#172), written whole', () => {
     const { reader, settings } = setup();
     expect(reader.readOnScroll()).toBe(false);

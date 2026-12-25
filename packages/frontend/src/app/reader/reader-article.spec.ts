@@ -7,7 +7,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { FakeDownloads } from '../testing/fakes';
 import { DownloadsService } from './downloads.service';
 import { type ItemRecord, ItemsService, type Shelf2, shelfParam } from './items.service';
-import { ReaderArticle, articleHtml } from './reader-article';
+import { ReaderArticle } from './reader-article';
 import { ReaderService } from './reader.service';
 import { Swipe } from './swipe';
 
@@ -162,26 +162,5 @@ describe('ReaderArticle text', () => {
     harness.detectChanges();
     expect(paragraph?.isConnected).toBe(false);
     expect(el.textContent).toContain('Other words.');
-  });
-});
-
-describe('articleHtml', () => {
-  it('draws a pipe table the converter wrote as a table, its page text as words (#313)', () => {
-    const md = [
-      '| Chair | Note |',
-      '| --- | --- |',
-      '| Eames \\| lounge | \\[\\[name\\]\\] - \\[ \\] do this @goblin \\#tag |',
-      '| *Total* | [link](https://x.test/a\\|b) |',
-    ].join('\n');
-    const html = articleHtml(md, true);
-    // It scrolls in its own box, so the keys can reach it.
-    expect(html).toContain('<table tabindex="0">');
-    expect(html).toContain('<th>Chair</th>');
-    expect(html).toContain('<td>Eames | lounge</td>');
-    expect(html).toContain('<td>[[name]] - [ ] do this @goblin #tag</td>');
-    expect(html).toContain('<td><strong>Total</strong></td>');
-    expect(html).toContain('href="https://x.test/a%7Cb"');
-    expect(html).not.toContain('wikilink');
-    expect(html).not.toContain('checkbox');
   });
 });

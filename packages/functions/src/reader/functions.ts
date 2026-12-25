@@ -2,16 +2,19 @@
 // Refresh from the app (onCall, as everything the app asks the server
 // to do is), and the trigger that takes a removed feed's items with it.
 import { type DocumentSnapshot, getFirestore } from 'firebase-admin/firestore';
+import { getStorage } from 'firebase-admin/storage';
 import { logger } from 'firebase-functions/v2';
 import { onDocumentDeleted, onDocumentWritten } from 'firebase-functions/v2/firestore';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
+import { importStore } from '../attachments/storage-store';
 import { removeFeedItems, restampFeed } from './firestore-store';
 import {
   defaultRefreshDeps,
   handleApplyRetention,
   handleDiscoverFeeds,
   handleFetchArticle,
+  handleFetchSavedArticle,
   handleImportFeedlySaves,
   handleIndexArticles,
   handleRefreshFeeds,
@@ -101,6 +104,17 @@ export const stampFeedItems = onCall({ timeoutSeconds: 540, memory: '512MiB' }, 
 /** Reader mode (#163), from the app: fetches and stores an article as markdown. */
 export const fetchArticle = onCall({ memory: '512MiB', timeoutSeconds: 120 }, async (request) =>
   handleFetchArticle(getFirestore(), requireUid(request.auth), request.data),
+);
+
+/** The article of a link in the reading queue (2026-12-25), from the app: counted with reader mode's. */
+export const fetchSavedArticle = onCall(
+  { memory: '512MiB', timeoutSeconds: 120 },
+  async (request) => {
+    const uid = requireUid(request.auth);
+    const db = getFirestore();
+    const files = importStore(getStorage().bucket(), db);
+    return handleFetchSavedArticle(db, files, uid, request.data);
+  },
 );
 
 /** Feed discovery (#174), from Manage feeds: fifty looks a day per gardener. */

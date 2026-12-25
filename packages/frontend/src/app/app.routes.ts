@@ -56,6 +56,11 @@ export const routes: Routes = [
     path: 'reading',
     loadComponent: () => import('./reading/reading').then((m) => m.Reading),
   },
+  // A saved link's article, read here (Eric, 2026-12-25).
+  {
+    path: 'reading/:id',
+    loadComponent: () => import('./reading/reading-article').then((m) => m.ReadingArticle),
+  },
   { path: 'history', loadComponent: () => import('./history/history').then((m) => m.History) },
   {
     path: 'oauth/authorize',

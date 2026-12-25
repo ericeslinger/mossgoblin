@@ -411,7 +411,7 @@ export function htmlToMarkdown(html: string, base: string, max = CONTENT_MAX): s
  * pipe table the cut lands in keeps its whole rows, or goes from its
  * start when no body row would be left (2026-11-17).
  */
-function cut(text: string, max: number): string {
+export function cut(text: string, max: number): string {
   const head = text.slice(0, max);
   const at = Math.max(head.lastIndexOf('\n'), head.lastIndexOf(' '));
   const kept = head.slice(0, at > max / 2 ? at : max).trimEnd();

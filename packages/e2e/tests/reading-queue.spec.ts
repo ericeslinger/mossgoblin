@@ -1,9 +1,19 @@
 import AxeBuilder from '@axe-core/playwright';
+import type { Page } from '@playwright/test';
 import { expect, letItSave, signInAs, test } from '../src/fixtures';
 import { OWNER } from '../src/personas';
 
 // The reading queue (#48): links saved to read later, newest first,
 // marked read or unread, reached from Home's tile (Browse until #286).
+// A link opens in the app as an article (Eric, 2026-12-25).
+
+const axe = async (page: Page) => {
+  const { violations } = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+    .analyze();
+  const serious = violations.filter((v) => v.impact === 'serious' || v.impact === 'critical');
+  expect(serious.map((v) => `${v.id}: ${v.help}`)).toEqual([]);
+};
 
 test('save a link to read later, then mark it read', async ({ page }) => {
   await signInAs(page, OWNER);
@@ -24,11 +34,7 @@ test('save a link to read later, then mark it read', async ({ page }) => {
 
   const queue = page.getByRole('list', { name: 'Reading queue' });
   await expect(queue.getByRole('link', { name: 'https://example.com/papers/seeds' })).toBeVisible();
-  const { violations } = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
-    .analyze();
-  const serious = violations.filter((v) => v.impact === 'serious' || v.impact === 'critical');
-  expect(serious.map((v) => `${v.id}: ${v.help}`)).toEqual([]);
+  await axe(page);
 
   await queue.getByRole('button', { name: /^Mark read:/ }).click();
   await expect(queue.getByRole('button', { name: /^Mark unread:/ })).toBeVisible();
@@ -37,4 +43,56 @@ test('save a link to read later, then mark it read', async ({ page }) => {
   await letItSave(page);
   await page.goto('/home');
   await expect(tile).toContainText('Nothing waiting');
+});
+
+test('a saved page is read in the app, its page a tap away; one that will not load says why', async ({
+  page,
+}) => {
+  await signInAs(page, OWNER);
+  await page.goto('/reading');
+  const link = page.getByRole('textbox', { name: 'Link to save' });
+  const queue = page.getByRole('list', { name: 'Reading queue' });
+  const save = async (url: string) => {
+    await link.fill(url);
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(page.getByRole('status')).toContainText('Saved');
+  };
+  // The server's fixture page (reader/stand-in.emulator.ts), imported as any is.
+  await save('https://design.invalid/three-chairs');
+  await queue.getByRole('link', { name: 'Three chairs', exact: true }).click({ timeout: 30_000 });
+  await expect(page).toHaveURL(/\/reading\/[\w-]+$/);
+  await expect(page.getByRole('heading', { name: 'Three chairs', level: 1 })).toBeVisible();
+  const body = page.locator('.body');
+  await expect(body).toContainText('the full essay');
+  await expect(body.getByRole('listitem')).toHaveText(['One', 'Two', 'Three']);
+  await expect(body).not.toContainText('Subscribe to the newsletter');
+  const open = page.getByRole('link', { name: 'Open the page' });
+  await expect(open).toHaveAttribute('href', 'https://design.invalid/three-chairs');
+  await expect(open).toHaveAttribute('target', '_blank');
+  await axe(page);
+
+  // Opening marked nothing; he does, by hand.
+  await page.getByRole('button', { name: 'Mark read' }).click();
+  await expect(page.getByRole('button', { name: 'Mark unread' })).toBeVisible();
+  await page.getByRole('link', { name: 'Reading queue', exact: true }).click();
+  await expect(queue.getByRole('button', { name: 'Mark unread: Three chairs' })).toBeVisible();
+
+  // One the server cannot reach.
+  await save('https://gone.invalid/page');
+  await expect(queue).toContainText('Could not fetch: gone.invalid is not reachable', {
+    timeout: 30_000,
+  });
+  await queue.getByRole('link', { name: 'https://gone.invalid/page' }).click();
+  const status = page.getByRole('status');
+  await expect(status).toContainText('Could not fetch the page: gone.invalid is not reachable');
+  for (const way of await page.getByRole('link', { name: 'Open the page' }).all()) {
+    await expect(way).toHaveAttribute('href', 'https://gone.invalid/page');
+  }
+  await axe(page);
+  // Try again asks the server, which says the same.
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(status).toContainText('Fetching the page');
+  await expect(status).toContainText('gone.invalid is not reachable', { timeout: 30_000 });
+  await page.keyboard.press('Escape');
+  await expect(page).toHaveURL(/\/reading$/);
 });

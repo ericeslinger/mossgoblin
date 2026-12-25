@@ -42,6 +42,7 @@ const EXPORTS = [
   'feedKindChanged',
   'stampFeedItems',
   'fetchArticle',
+  'fetchSavedArticle',
   'applyRetentionNow',
   'sweepArticles',
   'discoverFeeds',

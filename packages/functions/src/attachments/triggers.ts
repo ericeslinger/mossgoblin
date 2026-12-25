@@ -13,7 +13,9 @@ import { sealerFromEnv } from '../keys/sealer';
 import { withKey } from '../keys/use';
 import { NotesTools } from '../mcp/tools';
 import { claudeTranscriber } from './claude-transcriber';
-import { importLink, publicFetch } from './import';
+import { standInPageFetcher } from '../reader/stand-in';
+import { publicFetch } from './import';
+import { importLink } from './import-link';
 import { type Transcriber, transcribe } from './transcribe';
 import { processUpload } from './process';
 import { copyUploaded } from '../shares/files';
@@ -94,7 +96,8 @@ export const attachmentCreated = onDocumentCreated(
     const { uid, attachmentId } = event.params;
     const outcome = await importLink(
       importStore(getStorage().bucket(), getFirestore()),
-      publicFetch,
+      // Fixture pages in the emulator, which is off the network.
+      standInPageFetcher(process.env) ?? publicFetch,
       uid,
       attachmentId,
       record,
