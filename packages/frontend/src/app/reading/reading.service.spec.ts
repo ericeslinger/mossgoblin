@@ -187,7 +187,7 @@ describe('ReadingService', () => {
         'Could not fetch the page: the page answered 404 [503]',
         'Could not fetch the page: the page answered 404',
       ],
-      ['Today’s 50 reader-mode fetches are used up; try again tomorrow.', undefined],
+      ['Today’s 50 page fetches are used up; try again tomorrow.', undefined],
       ['internal', 'Could not fetch the page. Are you online?'],
     ] as const) {
       api.fetchSavedArticle.mockRejectedValueOnce(new Error(thrown));

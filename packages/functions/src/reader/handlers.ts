@@ -175,7 +175,7 @@ async function claimArticle<T>(
     if (used >= DAILY_ARTICLES) {
       throw new HttpsError(
         'resource-exhausted',
-        `Today’s ${DAILY_ARTICLES} reader-mode fetches are used up; try again tomorrow.`,
+        `Today’s ${DAILY_ARTICLES} page fetches are used up; try again tomorrow.`,
       );
     }
     tx.set(usageRef, { articles: used + 1 }, { merge: true });

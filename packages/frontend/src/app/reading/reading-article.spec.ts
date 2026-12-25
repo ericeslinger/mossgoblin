@@ -40,6 +40,7 @@ async function open(
   const db = new FakeDb({ now: () => NOW_MS, ...(held ? { held } : {}) });
   if (record) db.load(QUEUE, [{ id: 'a', data: record }]);
   const net = { online };
+  const wantSettings = vi.fn();
   const api = { fetchSavedArticle: vi.fn(async (_id: string): Promise<void> => undefined) };
   TestBed.configureTestingModule({
     providers: [
@@ -53,7 +54,7 @@ async function open(
       { provide: ONLINE, useValue: () => net.online },
       { provide: READING_API, useValue: api },
       { provide: AttachmentsService, useValue: new FakeAttachments() },
-      { provide: ReaderService, useValue: { images: signal(true) } },
+      { provide: ReaderService, useValue: { images: signal(true), wantSettings } },
     ],
   });
   if (saved.length) TestBed.inject(ItemsAtHand).offer(signal(saved as ItemRecord[]));
@@ -181,7 +182,7 @@ describe('ReadingArticle', () => {
     expect(status()).toBe('You are offline. The page’s text arrives once you are online.');
     expect(api.fetchSavedArticle).not.toHaveBeenCalled();
     api.fetchSavedArticle.mockRejectedValue(
-      new Error('Today’s 50 reader-mode fetches are used up; try again tomorrow.'),
+      new Error('Today’s 50 page fetches are used up; try again tomorrow.'),
     );
     net.online = true;
     window.dispatchEvent(new Event('online'));
@@ -235,6 +236,7 @@ describe('ReadingArticle', () => {
     const pdf = link({ kind: 'pdf', name: 'on.pdf' });
     const { el, button, api, change } = await open(pdf);
     expect(el.textContent).toContain('This link is a PDF, not a page.');
+    expect(el.querySelector('[aria-label="Open the page"]')).toBeNull();
     expect(api.fetchSavedArticle).not.toHaveBeenCalled();
     const fake = TestBed.inject(AttachmentsService) as unknown as FakeAttachments;
     fake.full.mockResolvedValue('blob:local/1');

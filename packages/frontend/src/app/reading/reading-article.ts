@@ -17,6 +17,7 @@ import { HomeLink } from '../home/home-link';
 import { Icon } from '../home/icon';
 import { NOW, ONLINE } from '../platform/platform';
 import { ArticleBody, articleHtmlOf } from '../reader/article-body';
+import { ReaderService } from '../reader/reader.service';
 import { ItemsAtHand } from '../reader/items-at-hand';
 import { OWNS_KEYS, composing, editable } from '../shortcuts/shortcuts';
 import { openPdf } from './open-pdf';
@@ -64,7 +65,8 @@ interface Wait {
             >
               <app-icon [name]="it.read ? 'unread' : 'check'" [size]="22" />
             </button>
-            @if (page(); as url) {
+            <!-- A PDF is no page: its own button opens it. -->
+            @if (state() !== 'file' && page(); as url) {
               <a
                 class="icon"
                 [href]="url.href"
@@ -284,6 +286,8 @@ export class ReadingArticle {
   protected readonly html = articleHtmlOf(this.text);
 
   constructor() {
+    // The images setting, with the Reader and Podcasts both off too.
+    inject(ReaderService).wantSettings();
     const view = this.doc.defaultView;
     const update = () => this.online.set(this.isOnline());
     view?.addEventListener('online', update);

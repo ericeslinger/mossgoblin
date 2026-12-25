@@ -436,8 +436,26 @@ export class ReaderService {
 
   private uid?: string;
   private stop?: () => void;
+  private settingsUid?: string;
+  private stopSettings?: () => void;
+  /** A screen outside both modules shows an article, so the settings are heard all the same. */
+  private readonly wanted = signal(false);
 
   constructor() {
+    // The settings, apart from the feeds: the reading queue's articles
+    // follow the images setting with both modules off (2026-12-25).
+    effect(() => {
+      const on = this.modules.reader() || this.modules.podcasts() || this.wanted();
+      const uid = on ? this.auth.user()?.uid : undefined;
+      if (uid === this.settingsUid) return;
+      this.stopSettings?.();
+      this.stopSettings = undefined;
+      this.settingsUid = uid;
+      this.stored.set(undefined);
+      this.unheard.set({});
+      this.settingsRead.set(false);
+      if (uid) this.stopSettings = this.listenSettings(uid);
+    });
     effect(() => {
       // Nothing is listened to while both modules are off (Browse and
       // Settings inject this without needing it then); the feeds are
@@ -450,26 +468,8 @@ export class ReaderService {
       this.uid = uid;
       this.list.set([]);
       this.read.set(false);
-      this.stored.set(undefined);
-      this.unheard.set({});
-      this.settingsRead.set(false);
       if (!uid) return;
-      const stopSettings = this.settingsApi.listen(
-        paths.reader(uid),
-        (data, _fromCache, local) => {
-          const stored = data ? readSettings(data) : undefined;
-          this.stored.set(stored);
-          // A change is heard back in this device's own echo; once every
-          // write is acknowledged, the server's doc is all there is. A
-          // snapshot made before a change and heard while it is still on
-          // its way holds the old value, and is shown under it.
-          if (local) this.unheard.update((change) => unheard(change, stored));
-          else if (this.settingsUnacked === 0) this.unheard.set({});
-          this.settingsRead.set(true);
-        },
-        (err) => console.error('reader settings listener', err),
-      );
-      const stopFeeds = this.db.listenDocs(
+      this.stop = this.db.listenDocs(
         paths.feeds(uid),
         FEEDS_QUERY,
         { estimate: true },
@@ -479,12 +479,34 @@ export class ReaderService {
         },
         (err) => console.error('feeds listener', err),
       );
-      this.stop = () => {
-        stopSettings();
-        stopFeeds();
-      };
     });
-    inject(DestroyRef).onDestroy(() => this.stop?.());
+    inject(DestroyRef).onDestroy(() => {
+      this.stop?.();
+      this.stopSettings?.();
+    });
+  }
+
+  /** Hears the settings from now on, whichever modules are on: for an article shown outside them. */
+  wantSettings(): void {
+    this.wanted.set(true);
+  }
+
+  private listenSettings(uid: string): () => void {
+    return this.settingsApi.listen(
+      paths.reader(uid),
+      (data, _fromCache, local) => {
+        const stored = data ? readSettings(data) : undefined;
+        this.stored.set(stored);
+        // A change is heard back in this device's own echo; once every
+        // write is acknowledged, the server's doc is all there is. A
+        // snapshot made before a change and heard while it is still on
+        // its way holds the old value, and is shown under it.
+        if (local) this.unheard.update((change) => unheard(change, stored));
+        else if (this.settingsUnacked === 0) this.unheard.set({});
+        this.settingsRead.set(true);
+      },
+      (err) => console.error('reader settings listener', err),
+    );
   }
 
   /**

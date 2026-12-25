@@ -882,22 +882,22 @@ one open PDF never needs the server (Eric, 2026-10-08).
 
 *A link opens as an article (Eric, 2026-12-25: "just the text of the
 article, in the mossgoblin UI", with a button to open the page).*
-`/reading/<id>` (`reading/reading-article.ts`) shows the page's
-article as the Reader shows one, with Mark read and Open the page (a
-new tab) as icons in its header and the site and the day it was saved
-under the title. Both draw the text with `reader/article-body.ts`
-(`ArticleBody`, `articleHtmlOf`), the Reader's images setting
-included. Opening marks nothing read: the queue is marked by hand, and
-Right Now counts on it. The Reader's keys work where they mean
-something: v, m and Escape. While the server is still importing a link
-the screen says it is fetching, offline that the text comes once
-online, and after two minutes, or on a failure, why, with Open the
-page and Try again (`fetchSavedArticle`). A link imported before
-articles were kept is asked for as it is opened, once an opening. One
-the server cannot read shows the text the Reader has of it, when Save
-for later put it here and that article is at hand (`ItemsAtHand`,
-which starts none of the Reader's listeners). A link that turned out
-to be a PDF says so and opens as in the queue.
+`/reading/<id>` (`reading/reading-article.ts`) shows the page's article
+as the Reader shows one, with Mark read and Open the page (a new tab) as
+icons in its header and the site and the day it was saved under the
+title. Both draw the text with `reader/article-body.ts` (`ArticleBody`,
+`articleHtmlOf`), the Reader's images setting included (heard with the
+Reader and Podcasts both off too). Opening marks nothing read: the queue
+is marked by hand, and Right Now counts on it. The Reader's keys work
+where they mean something: v, m and Escape. While the server is still
+importing a link the screen says it is fetching, offline that the text
+comes once online, and after two minutes, or on a failure, why, with
+Open the page and Try again (`fetchSavedArticle`). A link imported
+before articles were kept is asked for as it is opened, once an opening.
+One the server cannot read shows the text the Reader has of it, when
+Save for later put it here and that article is at hand (`ItemsAtHand`,
+which starts none of the Reader's listeners). A link that turned out to
+be a PDF says so and opens as in the queue.
 
 **Google Drive links (#50, 2026-10-08).** A note keeps a Drive link as
 written; no Drive API or scope is used. `driveFile` (editor grammar)
