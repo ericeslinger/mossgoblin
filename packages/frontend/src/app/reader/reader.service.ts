@@ -25,6 +25,7 @@ import { DB, type Query, type Write } from '../data/db';
 import { RESERVED_FOLDERS } from './shelves';
 import { FIREBASE } from '../firebase';
 import { ModulesService } from '../modules/modules.service';
+import { callableMessage } from '../platform/callable-message';
 import { ReadingService } from '../reading/reading.service';
 import { SETTINGS_API } from '../theme/theme-sync.service';
 import { type FeedlyEntry, ZipTooLarge, readFeedlyExport } from './feedly';
@@ -243,16 +244,6 @@ export interface DiscoveredFeed {
   url: string;
   title: string;
   episodes?: number;
-}
-
-/**
- * A callable's error as the server worded it: the Firebase client adds
- * the HTTP status to every message (" [429]"), which is not for the
- * gardener (#174).
- */
-export function callableMessage(err: unknown): string {
-  const message = (err as { message?: unknown } | null)?.message;
-  return typeof message === 'string' ? message.replace(/ \[\d{3}\]$/, '') : '';
 }
 
 /** Every feed followed: the whole collection, unordered (#159). */

@@ -1,14 +1,13 @@
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { DomSanitizer, type SafeHtml } from '@angular/platform-browser';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { HomeLink } from '../home/home-link';
 import { Icon } from '../home/icon';
+import { articleHtmlOf } from '../reader/article-body';
 import { DownloadsService } from '../reader/downloads.service';
 import { EpisodePlayer } from '../reader/episode-player';
 import { type ItemRecord, ItemsService } from '../reader/items.service';
-import { articleHtml } from '../reader/reader-article';
 import { ReaderService } from '../reader/reader.service';
 import { EpisodeArt } from './episode-art';
 import { episodeState, stateText } from './episodes';
@@ -268,7 +267,6 @@ export class PodcastEpisode {
   protected readonly items = inject(ItemsService);
   protected readonly downloads = inject(DownloadsService);
   private readonly reader = inject(ReaderService);
-  private readonly sanitizer = inject(DomSanitizer);
   private readonly route = inject(ActivatedRoute);
   private readonly id = toSignal(this.route.paramMap.pipe(map((p) => p.get('id') ?? '')), {
     initialValue: '',
@@ -290,12 +288,10 @@ export class PodcastEpisode {
       ? { link: ['/podcasts/s', feed.id], name: feed.title }
       : { link: ['/podcasts'], name: 'Latest' };
   });
-  protected readonly html = computed<SafeHtml>(() => {
+  /** Rendered as an article's is, once per text (2026-12-25: a mark drew it again). */
+  protected readonly html = articleHtmlOf(() => {
     const it = this.item();
-    // Sanitized by renderNoteHtml, as an article's is (#162).
-    return this.sanitizer.bypassSecurityTrustHtml(
-      articleHtml(it?.readerContent || it?.content || '', this.reader.images()),
-    );
+    return it?.readerContent || it?.content || '';
   });
 
   constructor() {

@@ -351,6 +351,21 @@ describe('tidyMarkdown (2026-11-16)', () => {
       ].join('\n\n'),
     );
   });
+
+  it('drops the title heading when the title has the site’s name beside it (2026-12-25)', () => {
+    const md = '# Three chairs\n\nWords.';
+    for (const title of [
+      'Three chairs | Design',
+      'Three chairs – A – B',
+      'Design - Three chairs',
+    ]) {
+      expect(tidyMarkdown(md, title), title).toBe('Words.');
+    }
+    // Words that only begin or end the title are a heading of their own.
+    for (const title of ['Three chairs and a table', 'On three chairs', 'Three chairs: a book']) {
+      expect(tidyMarkdown(md, title), title).toBe(md);
+    }
+  });
 });
 
 /** The emulator stand-in's article page (THREE_CHAIRS in stand-in.emulator.ts), copied. */

@@ -1,11 +1,18 @@
 // The Reader's callable handlers: input validation, daily quotas, rate
 // limits, and claim transactions, kept apart from Cloud Functions
 // wrappers so they can be unit tested directly.
-import { FieldValue, type Firestore, Timestamp } from 'firebase-admin/firestore';
+import {
+  type DocumentData,
+  type DocumentReference,
+  FieldValue,
+  type Firestore,
+  Timestamp,
+} from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions/v2';
 import { HttpsError } from 'firebase-functions/v2/https';
-import { FEED_CAP, paths } from '@mossgoblin/schema';
-import { publicFetch } from '../attachments/import';
+import { FEED_CAP, isWebLink, paths } from '@mossgoblin/schema';
+import { type PageFetcher, publicFetch } from '../attachments/import';
+import { type ImportStore, articleOf, isPdf, keepPage } from '../attachments/import-link';
 import { readerMarkdown } from './article';
 import { discoverFeeds as discover } from './discover';
 import { DAILY_IMPORTS, importSaves, readEntries } from './feedly';
@@ -138,26 +145,27 @@ export async function handleStampFeedItems(
   }
 }
 
-export async function handleFetchArticle(
+/**
+ * Claims a page's article to fetch, a feed item's or a saved link's
+ * (2026-12-25), in one transaction with the day's count of both:
+ * 'working' on the record, or that it is done already. `read` takes
+ * what the fetch needs from the record, or refuses it, before anything
+ * is counted.
+ */
+async function claimArticle<T>(
   db: Firestore,
   uid: string,
-  data: unknown,
-  opts: {
-    now?: () => number;
-    fetchPage?: typeof publicFetch;
-  } = {},
-) {
-  const itemId = (data as { itemId?: unknown } | null)?.itemId;
-  if (typeof itemId !== 'string' || !itemId) {
-    throw new HttpsError('invalid-argument', 'Which article?');
-  }
-  const ref = db.doc(paths.feedItem(uid, itemId));
-  const now = (opts.now ?? Date.now)();
+  ref: DocumentReference,
+  now: number,
+  missing: string,
+  read: (d: DocumentData) => T,
+): Promise<{ done: true } | { done: false; record: T }> {
   const usageRef = db.doc(paths.usage(uid, usageDay(now)));
-  const claim = await db.runTransaction(async (tx) => {
+  return db.runTransaction(async (tx) => {
     const [doc, usage] = await Promise.all([tx.get(ref), tx.get(usageRef)]);
     const d = doc.data();
-    if (!d) throw new HttpsError('not-found', 'No such article.');
+    if (!d) throw new HttpsError('not-found', missing);
+    const record = read(d);
     if (d['readerState'] === 'done') return { done: true as const };
     const since = d['updatedAt'] instanceof Timestamp ? d['updatedAt'].toMillis() : 0;
     if (d['readerState'] === 'working' && now - since < ARTICLE_STALE_MS) {
@@ -176,39 +184,64 @@ export async function handleFetchArticle(
       readerError: FieldValue.delete(),
       updatedAt: FieldValue.serverTimestamp(),
     });
-    return {
-      done: false as const,
-      link: String(d['link'] ?? ''),
-      title: String(d['title'] ?? ''),
-      content: String(d['content'] ?? ''),
-    };
+    return { done: false as const, record };
   });
+}
+
+/** Why a fetch failed, short enough to keep and show. */
+const reasonOf = (err: unknown) => (err instanceof Error ? err.message : String(err)).slice(0, 300);
+
+export async function handleFetchArticle(
+  db: Firestore,
+  uid: string,
+  data: unknown,
+  opts: {
+    now?: () => number;
+    fetchPage?: typeof publicFetch;
+  } = {},
+) {
+  const itemId = (data as { itemId?: unknown } | null)?.itemId;
+  if (typeof itemId !== 'string' || !itemId) {
+    throw new HttpsError('invalid-argument', 'Which article?');
+  }
+  const ref = db.doc(paths.feedItem(uid, itemId));
+  const now = (opts.now ?? Date.now)();
+  const claim = await claimArticle(db, uid, ref, now, 'No such article.', (d) => ({
+    link: String(d['link'] ?? ''),
+    title: String(d['title'] ?? ''),
+    content: String(d['content'] ?? ''),
+  }));
   if (claim.done) return { state: 'done' };
+  const article = claim.record;
   try {
-    if (!/^https?:\/\//.test(claim.link)) throw new Error('the article has no web link');
+    if (!/^https?:\/\//.test(article.link)) throw new Error('the article has no web link');
     const fetchPage = opts.fetchPage ?? standInPageFetcher(process.env) ?? publicFetch;
-    const res = await fetchPage(claim.link);
+    const res = await fetchPage(article.link);
     if (!/^(text\/html|application\/xhtml\+xml)\b/i.test(res.contentType)) {
       throw new Error('the page is not HTML');
     }
     const markdown = readerMarkdown(
       decodeBody(res.bytes, res.contentType),
-      claim.link,
+      article.link,
       // The item's own title, so the page's copy of it is not shown twice.
-      claim.title,
+      article.title,
     );
     if (markdown.length < 80) throw new Error('could not find the article on the page');
     await ref.update({
       readerState: 'done',
       readerContent: markdown,
       // The page's words join the index (#175), so search finds them too.
-      terms: termsOfItem({ title: claim.title, content: claim.content, readerContent: markdown }),
+      terms: termsOfItem({
+        title: article.title,
+        content: article.content,
+        readerContent: markdown,
+      }),
       updatedAt: FieldValue.serverTimestamp(),
     });
     logger.info('fetchArticle', { itemId, chars: markdown.length });
     return { state: 'done', chars: markdown.length };
   } catch (err) {
-    const message = (err instanceof Error ? err.message : String(err)).slice(0, 300);
+    const message = reasonOf(err);
     await ref
       .update({
         readerState: 'failed',
@@ -218,6 +251,77 @@ export async function handleFetchArticle(
       .catch(() => undefined);
     throw new HttpsError('unavailable', `Could not fetch the page: ${message}`);
   }
+}
+
+/**
+ * The article of a link in the reading queue (2026-12-25): one saved
+ * before pages were kept to read in the app, or one whose fetch failed.
+ * Claimed and counted as reader mode is. A link whose text was kept
+ * keeps that text as it is and gains the article; one whose import
+ * failed is imported whole, as the trigger would have.
+ */
+export async function handleFetchSavedArticle(
+  db: Firestore,
+  files: Pick<ImportStore, 'write'>,
+  uid: string,
+  data: unknown,
+  opts: {
+    now?: () => number;
+    fetchPage?: PageFetcher;
+  } = {},
+): Promise<{ state: 'done' | 'pdf' }> {
+  const id = (data as { attachmentId?: unknown } | null)?.attachmentId;
+  // One record's own id: a slash would name a document elsewhere.
+  if (typeof id !== 'string' || !id || id.includes('/')) {
+    throw new HttpsError('invalid-argument', 'Which saved link?');
+  }
+  const ref = db.doc(`${paths.attachments(uid)}/${id}`);
+  const now = (opts.now ?? Date.now)();
+  const claim = await claimArticle(db, uid, ref, now, 'No such saved link.', (d) => {
+    const url = d['url'];
+    if (d['kind'] !== 'link' || typeof url !== 'string' || !isWebLink(url)) {
+      throw new HttpsError('failed-precondition', 'That is not a link to a page.');
+    }
+    return { url, name: String(d['name'] ?? ''), hasText: d['textPath'] !== undefined };
+  });
+  if (claim.done) return { state: 'done' };
+  const { url, name, hasText } = claim.record;
+  const write = (fields: Record<string, unknown>) =>
+    ref.update({ ...fields, updatedAt: FieldValue.serverTimestamp() });
+  let why: string | undefined;
+  try {
+    const fetchPage = opts.fetchPage ?? standInPageFetcher(process.env) ?? publicFetch;
+    const page = await fetchPage(url);
+    if (hasText) {
+      if (isPdf(page)) throw new Error('the link is a PDF now, not a page');
+      const article = articleOf(page, url, name);
+      await write(article);
+      why = article.readerError;
+    } else {
+      const kept = await keepPage(files, page, uid, id, { url, name });
+      await write({
+        // A PDF has no article: the claim goes.
+        ...(kept.outcome === 'pdf' ? { readerState: FieldValue.delete() } : {}),
+        ...kept.fields,
+        importError: FieldValue.delete(),
+      });
+      if (kept.outcome === 'pdf') {
+        logger.info('fetchSavedArticle', { attachmentId: id, outcome: 'pdf' });
+        return { state: 'pdf' };
+      }
+      why = kept.fields.readerError;
+    }
+  } catch (err) {
+    why = reasonOf(err);
+    await write({
+      readerState: 'failed',
+      readerError: why,
+      ...(hasText ? {} : { importError: why }),
+    }).catch(() => undefined);
+  }
+  if (why !== undefined) throw new HttpsError('unavailable', `Could not fetch the page: ${why}`);
+  logger.info('fetchSavedArticle', { attachmentId: id, outcome: 'page' });
+  return { state: 'done' };
 }
 
 export async function handleDiscoverFeeds(

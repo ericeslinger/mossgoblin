@@ -1,7 +1,19 @@
-import { DestroyRef, Injectable, computed, effect, inject, signal } from '@angular/core';
+import {
+  DestroyRef,
+  Injectable,
+  InjectionToken,
+  Injector,
+  computed,
+  effect,
+  inject,
+  signal,
+} from '@angular/core';
 import { autoId, paths } from '@mossgoblin/schema';
+import { httpsCallable } from 'firebase/functions';
 import { AuthService } from '../auth.service';
 import { DB, type Query } from '../data/db';
+import { FIREBASE } from '../firebase';
+import { callableMessage } from '../platform/callable-message';
 import { LocalStore } from '../platform/local-store';
 import { NOW, RANDOM_BYTES } from '../platform/platform';
 
@@ -23,13 +35,47 @@ export interface ReadingItem {
   savedAt?: number;
   pages?: number;
   importError?: string;
+  /** Whether the server has kept the page's text (`textPath`). */
+  hasText?: boolean;
+  /** The page's article (2026-12-25), as an article of the Reader has them. */
+  readerState?: 'requested' | 'working' | 'done' | 'failed';
+  readerContent?: string;
+  readerError?: string;
+  /** Milliseconds. */
+  updatedAt?: number;
 }
+
+/** The callable the service calls; its reads and writes are `DB`'s. */
+export interface ReadingApi {
+  /** fetchSavedArticle (2026-12-25): a saved link's article, kept on its record. */
+  fetchSavedArticle(attachmentId: string): Promise<void>;
+}
+
+export const READING_API = new InjectionToken<ReadingApi>('reading-api', {
+  providedIn: 'root',
+  factory: () => {
+    // Firebase is taken when a fetch is asked for: most screens that
+    // know the queue only count it.
+    const injector = inject(Injector);
+    return {
+      fetchSavedArticle: async (attachmentId) => {
+        const { functions } = injector.get(FIREBASE);
+        await httpsCallable(functions, 'fetchSavedArticle')({ attachmentId });
+      },
+    };
+  },
+});
 
 /** What the queue lists: what was saved to read. */
 export const READING_QUERY: Query = { where: [['toRead', '==', true]] };
 
+const READER_STATES = ['requested', 'working', 'done', 'failed'];
+
+const millis = (v: unknown) => (v as { toMillis?: () => number } | undefined)?.toMillis?.();
+
 function toItem(id: string, d: Record<string, unknown>): ReadingItem {
-  const at = (d['createdAt'] as { toMillis?: () => number } | undefined)?.toMillis?.();
+  const at = millis(d['createdAt']);
+  const changed = millis(d['updatedAt']);
   return {
     id,
     kind: String(d['kind'] ?? 'link'),
@@ -40,6 +86,13 @@ function toItem(id: string, d: Record<string, unknown>): ReadingItem {
     ...(at === undefined ? {} : { savedAt: at }),
     ...(typeof d['pages'] === 'number' ? { pages: d['pages'] } : {}),
     ...(typeof d['importError'] === 'string' ? { importError: d['importError'] } : {}),
+    ...(typeof d['textPath'] === 'string' ? { hasText: true } : {}),
+    ...(READER_STATES.includes(String(d['readerState']))
+      ? { readerState: d['readerState'] as ReadingItem['readerState'] }
+      : {}),
+    ...(typeof d['readerContent'] === 'string' ? { readerContent: d['readerContent'] } : {}),
+    ...(typeof d['readerError'] === 'string' ? { readerError: d['readerError'] } : {}),
+    ...(changed === undefined ? {} : { updatedAt: changed }),
   };
 }
 
@@ -53,6 +106,13 @@ export function linkOf(text: string): URL | undefined {
   }
 }
 
+/** The day something was saved, for its line: "Dec 25". */
+export function savedOn(item: ReadingItem): string {
+  return item.savedAt
+    ? new Date(item.savedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+    : 'just now';
+}
+
 /**
  * The reading queue (#48): PDFs and links saved to read later, newest
  * first. Saving a link writes its record at once, offline too; a
@@ -62,6 +122,7 @@ export function linkOf(text: string): URL | undefined {
 export class ReadingService {
   private readonly auth = inject(AuthService);
   private readonly db = inject(DB);
+  private readonly api = inject(READING_API);
   private readonly now = inject(NOW);
   private readonly random = inject(RANDOM_BYTES);
   private readonly store = inject(LocalStore);
@@ -77,6 +138,10 @@ export class ReadingService {
     this.unread().filter((i) => i.savedAt !== undefined && this.now() - i.savedAt >= WAITED_MS),
   );
 
+  /** Whether the queue has been read once, so one not in it is not here. */
+  readonly loaded = computed(() => this.heard());
+  private readonly heard = signal(false);
+
   private uid?: string;
   private stop?: () => void;
 
@@ -88,6 +153,7 @@ export class ReadingService {
       this.stop = undefined;
       this.uid = uid;
       this.items.set([]);
+      this.heard.set(false);
       if (!uid) return;
       for (const { id, url } of this.waiting()) this.write(uid, id, url);
       this.store.remove(PENDING_LINKS_KEY);
@@ -95,7 +161,10 @@ export class ReadingService {
         paths.attachments(uid),
         READING_QUERY,
         { estimate: true },
-        (docs) => this.items.set(docs.map((d) => toItem(d.id, d.data))),
+        (docs) => {
+          this.items.set(docs.map((d) => toItem(d.id, d.data)));
+          this.heard.set(true);
+        },
         (err) => console.error('reading queue listener', err),
       );
     });
@@ -137,6 +206,31 @@ export class ReadingService {
         createdBy: 'user',
       })
       .catch((err) => console.error('link not saved', err));
+  }
+
+  /** One in the queue, read or not. */
+  find(id: string): ReadingItem | undefined {
+    return this.items().find((i) => i.id === id);
+  }
+
+  /**
+   * Asks the server for a saved link's article (2026-12-25), kept on
+   * its record; the listener shows it when it lands. Needs the network;
+   * the message says why not, otherwise undefined.
+   */
+  async fetchArticle(id: string): Promise<string | undefined> {
+    if (!this.auth.user()?.uid) return 'Sign in first.';
+    try {
+      await this.api.fetchSavedArticle(id);
+      return undefined;
+    } catch (err) {
+      const message = callableMessage(err);
+      // Another device asked first: its answer lands on the record.
+      if (/Already fetching/.test(message)) return undefined;
+      return /Could not fetch|used up/.test(message)
+        ? message
+        : 'Could not fetch the page. Are you online?';
+    }
   }
 
   /** Marks one read, or unread again. */

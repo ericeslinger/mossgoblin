@@ -306,6 +306,13 @@ describe('client-written collections: notes, reminders, devices, settings, attac
     );
     await assertSucceeds(ref.set({ read: true, updatedAt: now() }, { merge: true }));
     await assertFails(ref.set({ pages: 'three' }, { merge: true }));
+    // And after it added the page's article (2026-12-25).
+    await assertSucceeds(
+      ref.set({ ...attachment(), readerState: 'done', readerContent: 'Sow them in spring.' }),
+    );
+    await assertSucceeds(ref.set({ read: true, updatedAt: now() }, { merge: true }));
+    await assertFails(ref.set({ readerState: 'soon' }, { merge: true }));
+    await assertFails(ref.set({ readerContent: 7 }, { merge: true }));
     // Asking for a transcription (#47); the day's count is the server's.
     await assertSucceeds(ref.set({ transcribe: 'requested', updatedAt: now() }, { merge: true }));
     await assertFails(ref.set({ transcribe: 'please' }, { merge: true }));

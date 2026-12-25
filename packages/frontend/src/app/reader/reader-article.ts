@@ -15,10 +15,9 @@ import {
   viewChild,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { DomSanitizer, type SafeHtml } from '@angular/platform-browser';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { renderNoteHtml } from '@mossgoblin/editor';
 import { map } from 'rxjs';
+import { ArticleBody, articleHtmlOf } from './article-body';
 import { DownloadsService } from './downloads.service';
 import { type ItemRecord, ItemsService } from './items.service';
 import { CaughtUp } from './caught-up';
@@ -30,21 +29,8 @@ import { HomeLink } from '../home/home-link';
 import { Icon } from '../home/icon';
 import { ReadAct, SaveAct } from './item-acts';
 
-/**
- * The article's HTML for the page (#162): the stored markdown rendered
- * as a note is (`renderNoteHtml`, sanitized, http and https sources
- * only), images lazy and sent with no referrer, or replaced by their
- * words when the gardener has images off. A table scrolls in its own
- * box, so it takes the focus, for the keys to scroll it (2026-11-17).
- */
-export function articleHtml(markdown: string, images: boolean): string {
-  const html = renderNoteHtml(markdown).replace(/<table>/g, '<table tabindex="0">');
-  return images
-    ? html.replace(/<img\b/g, '<img loading="lazy" referrerpolicy="no-referrer"')
-    : html.replace(/<img\b[^>]*?(?:\salt="([^"]*)")?[^>]*>/g, (_, alt: string | undefined) =>
-        alt ? `<span class="no-image">[${alt}]</span>` : '',
-      );
-}
+/** An article's text: the page's own once reader mode fetched it, else the feed's. */
+const textOf = (it: ItemRecord | undefined) => it && (it.readerContent || it.content || '');
 
 /**
  * One article (#162): rendered as notes are, with Open the page, Keep
@@ -72,6 +58,7 @@ export function articleHtml(markdown: string, images: boolean): string {
 @Component({
   selector: 'app-reader-article',
   imports: [
+    ArticleBody,
     NgTemplateOutlet,
     RouterLink,
     Swipe,
@@ -107,14 +94,14 @@ export function articleHtml(markdown: string, images: boolean): string {
           <article class="pane prev" aria-hidden="true" [style.top.px]="paneTop()">
             <h1>{{ p.title }}</h1>
             <p class="meta">{{ sourceOf(p) }} · {{ when(p) }}</p>
-            <div class="body" [innerHTML]="prevHtml()"></div>
+            <div appArticleBody [html]="prevHtml()"></div>
           </article>
         }
         @if (next(); as n) {
           <article class="pane next" aria-hidden="true" [style.top.px]="paneTop()">
             <h1>{{ n.title }}</h1>
             <p class="meta">{{ sourceOf(n) }} · {{ when(n) }}</p>
-            <div class="body" [innerHTML]="nextHtml()"></div>
+            <div appArticleBody [html]="nextHtml()"></div>
           </article>
         } @else if (atEnd()) {
           <div class="pane next" aria-hidden="true" [style.top.px]="paneTop()">
@@ -260,7 +247,7 @@ export function articleHtml(markdown: string, images: boolean): string {
           @if (it.enclosure) {
             <app-episode-player [item]="it" />
           }
-          <div class="body" [innerHTML]="html()" (click)="openLink($event)"></div>
+          <div appArticleBody [html]="html()"></div>
         </article>
         <nav class="prevnext" aria-label="Next and previous">
           <button
@@ -360,57 +347,6 @@ export function articleHtml(markdown: string, images: boolean): string {
       color: var(--quiet);
       font-size: 14px;
     }
-    .body {
-      line-height: 1.55;
-      overflow-wrap: anywhere;
-    }
-    /* The article's HTML is injected, so these pierce the component's scope. */
-    :host ::ng-deep .body :is(h2, h3, h4) {
-      margin: 1.2em 0 0.4em;
-    }
-    :host ::ng-deep .body img,
-    :host ::ng-deep .body video,
-    :host ::ng-deep .body table {
-      max-width: 100%;
-      height: auto;
-    }
-    /*
-     * A wide table scrolls in its own box, never the page; its cells
-     * keep their words whole (2026-11-17, #313), and the empty header
-     * row the converter writes for a table without one is not drawn.
-     */
-    :host ::ng-deep .body table {
-      display: block;
-      overflow-x: auto;
-      border-collapse: collapse;
-      margin: 0.8em 0;
-    }
-    :host ::ng-deep .body :is(th, td) {
-      padding: var(--space-1) var(--space-2);
-      border-bottom: 1px solid var(--rule);
-      text-align: start;
-      vertical-align: top;
-      overflow-wrap: break-word;
-    }
-    :host ::ng-deep .body thead:not(:has(th:not(:empty))) {
-      display: none;
-    }
-    :host ::ng-deep .body pre {
-      overflow-x: auto;
-      padding: var(--space-2);
-      background: var(--chip-bg);
-      border-radius: var(--radius-control);
-    }
-    :host ::ng-deep .body blockquote {
-      margin: 0.8em 0;
-      padding-left: var(--space-3);
-      border-left: 3px solid var(--rule);
-      color: var(--quiet);
-    }
-    :host ::ng-deep .body .no-image {
-      color: var(--quiet);
-      font-style: italic;
-    }
     /*
      * The way back takes what the icons leave, its name cut short; where
      * even its least does not fit beside them (a narrow screen, an
@@ -504,7 +440,6 @@ export class ReaderArticle {
   protected readonly downloads = inject(DownloadsService);
   private readonly reader = inject(ReaderService);
   private readonly router = inject(Router);
-  private readonly sanitizer = inject(DomSanitizer);
   private readonly route = inject(ActivatedRoute);
   private readonly injector = inject(Injector);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
@@ -581,32 +516,10 @@ export class ReaderArticle {
   });
   /** The slide to the caught-up page finished; it shows here until its route is in. */
   protected readonly pendingDone = signal(false);
-  /**
-   * An article's text drawn once per text (2026-11-17): made from the
-   * text alone, so a change to the article that leaves its text as it
-   * was (opened, so read; saved) does not draw it again. Drawn again,
-   * a table or code scrolled sideways went back to its start and a
-   * selection was lost. Undefined for no article.
-   */
-  private htmlOf(item: () => ItemRecord | undefined) {
-    const text = computed(() => {
-      const it = item();
-      return it ? it.readerContent || it.content || '' : undefined;
-    });
-    return computed<SafeHtml | undefined>(() => {
-      const markdown = text();
-      if (markdown === undefined) return undefined;
-      // Sanitized by renderNoteHtml (rehype-sanitize); Angular's own pass
-      // would strip the image attributes, so it is trusted as it is.
-      return this.sanitizer.bypassSecurityTrustHtml(articleHtml(markdown, this.reader.images()));
-    });
-  }
-  protected readonly prevHtml = this.htmlOf(() => this.prev());
-  protected readonly nextHtml = this.htmlOf(() => this.next());
-  private readonly ownHtml = this.htmlOf(() => this.item());
-  protected readonly html = computed<SafeHtml>(
-    () => this.ownHtml() ?? this.sanitizer.bypassSecurityTrustHtml(''),
-  );
+  /** Each drawn once per text (`articleHtmlOf`), the ones either side kept between drags. */
+  protected readonly prevHtml = articleHtmlOf(() => textOf(this.prev()));
+  protected readonly nextHtml = articleHtmlOf(() => textOf(this.next()));
+  protected readonly html = articleHtmlOf(() => textOf(this.item()));
   private readonly swipe = viewChild(Swipe);
   private readonly main = viewChild<ElementRef<HTMLElement>>('main');
   protected readonly dragging = computed(() => (this.swipe()?.dx() ?? 0) !== 0);
@@ -745,32 +658,6 @@ export class ReaderArticle {
       hour: 'numeric',
       minute: '2-digit',
     });
-  }
-
-  /** A link in the article opens in a new tab, never over the reader. */
-  protected openLink(event: MouseEvent): void {
-    const a = (event.target as HTMLElement).closest('a[href]') as HTMLAnchorElement | null;
-    if (!a) return;
-    event.preventDefault();
-    // A footnote's link to a place in the article scrolls to it: left to
-    // the page it would resolve against the app's base href and leave the
-    // article (review on #167).
-    const fragment = a.getAttribute('href') ?? '';
-    if (fragment.startsWith('#')) {
-      let id = fragment.slice(1);
-      try {
-        id = decodeURIComponent(id);
-      } catch {
-        // A malformed escape: the name as written, then (review on #167).
-      }
-      const body = a.closest('.body');
-      const target =
-        body?.querySelector(`#${CSS.escape(id)}`) ??
-        body?.querySelector(`[name="${CSS.escape(id)}"]`);
-      target?.scrollIntoView({ block: 'start' });
-      return;
-    }
-    window.open(a.href, '_blank', 'noopener');
   }
 
   @HostListener('document:keydown', ['$event'])

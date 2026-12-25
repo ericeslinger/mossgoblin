@@ -6,6 +6,7 @@ import { NOW, RANDOM_BYTES } from '../platform/platform';
 import { FakeDb, isServerTime, provideFakeDb } from '../testing/fake-db';
 import {
   PENDING_LINKS_KEY,
+  READING_API,
   READING_QUERY,
   ReadingService,
   WAITED_MS,
@@ -19,18 +20,20 @@ const QUEUE = 'users/u1/attachments';
 function setup() {
   localStorage.clear();
   const db = new FakeDb({ now: () => NOW_MS });
+  const api = { fetchSavedArticle: vi.fn(async (_id: string) => undefined) };
   const user = signal<User | null | undefined>({ uid: 'u1' } as User);
   TestBed.configureTestingModule({
     providers: [
       ...provideFakeDb(db),
       { provide: AuthService, useValue: { user } },
+      { provide: READING_API, useValue: api },
       { provide: NOW, useValue: () => NOW_MS },
       { provide: RANDOM_BYTES, useValue: (b: Uint8Array) => b.fill(7) },
     ],
   });
   const reading = TestBed.inject(ReadingService);
   TestBed.tick();
-  return { reading, db, user };
+  return { reading, db, user, api };
 }
 
 describe('ReadingService', () => {
@@ -140,6 +143,61 @@ describe('ReadingService', () => {
     TestBed.tick();
     expect(db.set.mock.lastCall![0]).toBe(`users/u1/attachments/${id}`);
     expect(localStorage.getItem(PENDING_LINKS_KEY)).toBeNull();
+  });
+
+  it('finds one with its article, and says when the queue is read (2026-12-25)', () => {
+    const { reading, db, user } = setup();
+    expect(reading.loaded()).toBe(true);
+    db.load(QUEUE, [
+      {
+        id: 'a',
+        data: {
+          kind: 'link',
+          name: 'Seeds',
+          toRead: true,
+          read: true,
+          textPath: 'users/u1/attachments/a/text_page.txt',
+          readerState: 'done',
+          readerContent: 'Sow them.',
+          updatedAt: stamp(NOW_MS),
+        },
+      },
+      { id: 'b', data: { kind: 'link', toRead: true, readerState: 'odd', readerContent: 7 } },
+    ]);
+    expect(reading.find('a')).toMatchObject({
+      read: true,
+      hasText: true,
+      readerState: 'done',
+      readerContent: 'Sow them.',
+      updatedAt: NOW_MS,
+    });
+    expect(Object.keys(reading.find('b')!)).toEqual(['id', 'kind', 'name', 'read']);
+    expect(reading.find('z')).toBeUndefined();
+    user.set(null);
+    TestBed.tick();
+    expect(reading.loaded()).toBe(false);
+  });
+
+  it('asks the server for an article, and says why not in words', async () => {
+    const { reading, api, user } = setup();
+    expect(await reading.fetchArticle('a')).toBeUndefined();
+    expect(api.fetchSavedArticle).toHaveBeenCalledWith('a');
+    for (const [thrown, said] of [
+      [
+        'Could not fetch the page: the page answered 404 [503]',
+        'Could not fetch the page: the page answered 404',
+      ],
+      ['Today’s 50 reader-mode fetches are used up; try again tomorrow.', undefined],
+      ['internal', 'Could not fetch the page. Are you online?'],
+    ] as const) {
+      api.fetchSavedArticle.mockRejectedValueOnce(new Error(thrown));
+      expect(await reading.fetchArticle('a')).toBe(said ?? thrown);
+    }
+    // Another device's fetch: its answer is on its way.
+    api.fetchSavedArticle.mockRejectedValueOnce(new Error('Already fetching it.'));
+    expect(await reading.fetchArticle('a')).toBeUndefined();
+    user.set(null);
+    expect(await reading.fetchArticle('a')).toBe('Sign in first.');
   });
 
   it('knows a link', () => {

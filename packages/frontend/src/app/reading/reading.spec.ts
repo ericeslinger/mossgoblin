@@ -45,8 +45,10 @@ describe('Reading', () => {
       'Paper',
       'Gone',
     ]);
-    expect(rows[0].querySelector('a')!.getAttribute('href')).toBe('https://x.test/s');
-    expect(rows[0].querySelector('a')!.getAttribute('rel')).toContain('noopener');
+    // A link opens here, in the app, one that could not be fetched too (2026-12-25).
+    expect(rows[0].querySelector('a')!.getAttribute('href')).toBe('/reading/a');
+    expect(rows[0].querySelector('a')!.getAttribute('target')).toBeNull();
+    expect(rows[2].querySelector('a')!.getAttribute('href')).toBe('/reading/c');
     expect(rows[1].querySelector('a')!.getAttribute('href')).toBe('/n/n1');
     expect(rows[1].textContent).toContain('PDF, 3 pages');
     expect(rows[2].textContent).toContain('Could not fetch: the page answered 404');

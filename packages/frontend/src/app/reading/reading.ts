@@ -1,13 +1,16 @@
 import { Component, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { AttachmentsService } from '../attachments/attachments.service';
-import { type ReadingItem, ReadingService } from './reading.service';
+import { openPdf } from './open-pdf';
+import { type ReadingItem, ReadingService, savedOn } from './reading.service';
 import { PageHeader } from '../home/page-header';
 
 /**
  * The reading queue (#48): PDFs and links saved to read later, newest
  * first, unread above read. A link can be saved here; its title and
- * text arrive once a function has fetched it.
+ * text arrive once a function has fetched it. A link opens here in the
+ * app, as an article (`ReadingArticle`, Eric, 2026-12-25); a PDF opens
+ * its note or its file.
  */
 @Component({
   selector: 'app-reading',
@@ -32,9 +35,7 @@ import { PageHeader } from '../home/page-header';
         @for (item of reading.queue(); track item.id) {
           <li [class.read]="item.read">
             @if (item.url && item.kind === 'link') {
-              <a class="name" [href]="item.url" target="_blank" rel="noopener noreferrer">{{
-                item.name
-              }}</a>
+              <a class="name" [routerLink]="['/reading', item.id]">{{ item.name }}</a>
             } @else if (item.noteId) {
               <a class="name" [routerLink]="['/n', item.noteId]">{{ item.name }}</a>
             } @else {
@@ -137,23 +138,12 @@ export class Reading {
 
   /** A PDF with no note: its file, from the device or a download. */
   protected async open(item: ReadingItem): Promise<void> {
-    // The tab opens within the tap, as phones require, then gets the file
-    // once it is ready (review on #100).
-    const tab = window.open('about:blank', '_blank');
-    const url = await this.attachments.full(item.id);
-    if (url && tab) tab.location.href = url;
-    else if (url) this.status.set('The browser blocked the new tab. Allow pop-ups to open it.');
-    else {
-      tab?.close();
-      this.status.set('This PDF is not on this device yet. Try again online.');
-    }
+    const why = await openPdf(this.attachments, item.id);
+    if (why) this.status.set(why);
   }
 
   protected meta(item: ReadingItem): string {
     const kind = item.kind === 'pdf' ? `PDF${item.pages ? `, ${item.pages} pages` : ''}` : 'Link';
-    const when = item.savedAt
-      ? new Date(item.savedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
-      : 'just now';
-    return `${kind} · saved ${when}`;
+    return `${kind} · saved ${savedOn(item)}`;
   }
 }

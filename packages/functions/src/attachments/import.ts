@@ -1,10 +1,9 @@
-// Saving a link to read later (#48): the page is fetched by a function,
-// never the browser (other sites forbid that), and kept as text beside
-// the record; a link to a PDF becomes that PDF, whose text the upload
-// trigger then reads. Over small interfaces, so it runs in specs.
+// Fetching a page from the server and reading its words (#48): the
+// guarded fetch, and what a reader sees of a page. What a saved link
+// becomes is import-link.ts (apart since 2026-12-25: it reads the
+// article with reader/article.ts, which reads pages with this file).
 import { BlockList, isIP } from 'node:net';
 import { lookup } from 'node:dns/promises';
-import { MAX_TEXT, TEXT_METADATA } from './process';
 import { tagsOf } from './tag-scan';
 
 /** The most a page or PDF may weigh, as for uploads. */
@@ -19,28 +18,6 @@ export interface Fetched {
 
 /** Fetches a public http(s) URL, or throws a reason to show. */
 export type PageFetcher = (url: string) => Promise<Fetched>;
-
-export interface ImportStore {
-  write(
-    path: string,
-    bytes: Uint8Array,
-    contentType: string,
-    metadata?: Record<string, string>,
-  ): Promise<void>;
-  /** Merges fields into the attachment's record. */
-  update(uid: string, id: string, fields: Record<string, unknown>): Promise<void>;
-}
-
-/** What import looks at in a new record. */
-export interface LinkRecord {
-  kind?: unknown;
-  url?: unknown;
-  name?: unknown;
-  textPath?: unknown;
-  importError?: unknown;
-}
-
-export type ImportOutcome = 'page' | 'pdf' | 'failed' | 'skipped';
 
 /** A file name Storage and the rules take, from a URL's last part. */
 export function fileNameFrom(url: string): string {
@@ -248,63 +225,6 @@ export function pageText(html: string): { title: string; text: string } {
     .filter(Boolean)
     .join('\n');
   return { title, text };
-}
-
-/**
- * Imports a new link record: a PDF is stored as the attachment's file
- * (kind pdf), a page as its title and text. Anything else, or a fetch
- * that fails, is said in `importError`; the link itself stays.
- */
-export async function importLink(
-  store: ImportStore,
-  fetchPage: PageFetcher,
-  uid: string,
-  id: string,
-  record: LinkRecord,
-): Promise<ImportOutcome> {
-  if (record.kind !== 'link' || typeof record.url !== 'string') return 'skipped';
-  if (record.textPath !== undefined || record.importError !== undefined) return 'skipped';
-  const url = record.url;
-  const name = typeof record.name === 'string' ? record.name.trim() : '';
-  const named = name && name !== url;
-  try {
-    const page = await fetchPage(url);
-    const head = new TextDecoder().decode(page.bytes.slice(0, 5));
-    if (head === '%PDF-') {
-      const file = fileNameFrom(url);
-      const path = `users/${uid}/attachments/${id}/${file}`;
-      // Unmarked, so the upload trigger checks it and reads its text.
-      await store.write(path, page.bytes, 'application/pdf');
-      await store.update(uid, id, {
-        kind: 'pdf',
-        path,
-        contentType: 'application/pdf',
-        size: page.bytes.length,
-        ...(named ? {} : { name: file }),
-      });
-      return 'pdf';
-    }
-    if (!/^text\/html|^application\/xhtml\+xml|^text\/plain/i.test(page.contentType)) {
-      await store.update(uid, id, { importError: `not a page or a PDF (${page.contentType})` });
-      return 'failed';
-    }
-    const raw = new TextDecoder().decode(page.bytes);
-    const { title, text } = /^text\/plain/i.test(page.contentType)
-      ? { title: '', text: raw }
-      : pageText(raw);
-    const textPath = `users/${uid}/attachments/${id}/text_page.txt`;
-    await store.write(
-      textPath,
-      new TextEncoder().encode(text.slice(0, MAX_TEXT)),
-      'text/plain; charset=utf-8',
-      TEXT_METADATA,
-    );
-    await store.update(uid, id, { textPath, ...(named || !title ? {} : { name: title }) });
-    return 'page';
-  } catch (err) {
-    await store.update(uid, id, { importError: err instanceof Error ? err.message : String(err) });
-    return 'failed';
-  }
 }
 
 /** Addresses a fetch must never reach: this machine, its network, metadata. */

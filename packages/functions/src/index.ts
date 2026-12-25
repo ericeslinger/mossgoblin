@@ -25,6 +25,7 @@ export {
   feedRemoved,
   feedsRefresh,
   fetchArticle,
+  fetchSavedArticle,
   indexArticles,
   importFeedlySaves,
   refreshFeeds,

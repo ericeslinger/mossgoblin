@@ -217,7 +217,12 @@ const label = (where: string) =>
 describe('list_reading_queue', () => {
   it('lists what is saved to read and unread, newest first, each labelled', async () => {
     note('n1');
-    saved('old', 'Old page', 'old text', { createdAt: Timestamp.fromMillis(T - 9000) });
+    // The article the app reads stays out of what is listed (2026-12-25).
+    saved('old', 'Old page', 'old text', {
+      createdAt: Timestamp.fromMillis(T - 9000),
+      readerState: 'done',
+      readerContent: 'The whole article.',
+    });
     saved('new', 'New page', undefined, {
       noteId: 'n1',
       importError: 'the page would not load',
