@@ -17,9 +17,9 @@ const NOW_MS = Date.parse('2026-10-08T12:00:00Z');
 const stamp = (ms: number) => ({ toMillis: () => ms });
 const QUEUE = 'users/u1/attachments';
 
-function setup() {
+function setup({ held = false } = {}) {
   localStorage.clear();
-  const db = new FakeDb({ now: () => NOW_MS });
+  const db = new FakeDb({ now: () => NOW_MS, ...(held ? { held } : {}) });
   const api = { fetchSavedArticle: vi.fn(async (_id: string) => undefined) };
   const user = signal<User | null | undefined>({ uid: 'u1' } as User);
   TestBed.configureTestingModule({
@@ -233,6 +233,23 @@ describe('ReadingService', () => {
     db.commit.mockClear();
     reading.putBack(['c']);
     expect(db.commit).not.toHaveBeenCalled();
+  });
+
+  it('keeps one saved again before the queue is first read, and decides then', async () => {
+    const { reading, db } = setup({ held: true });
+    const kept = { kind: 'link', name: 'Seeds', read: true, createdAt: stamp(1) };
+    db.load(QUEUE, [
+      { id: 'cleared', data: { ...kept, toRead: false } },
+      { id: 'here', data: { ...kept, toRead: true } },
+    ]);
+    reading.requeue('cleared');
+    reading.requeue('here');
+    expect(db.commit).not.toHaveBeenCalled();
+    db.serve(QUEUE);
+    await Promise.resolve();
+    expect(db.commit).toHaveBeenCalledOnce();
+    expect(reading.find('cleared')?.read).toBe(false);
+    expect(reading.find('here')?.read).toBe(true);
   });
 
   it('knows a link', () => {

@@ -112,7 +112,7 @@ export const UNDO_MS = 8_000;
           [attr.aria-label]="(item.read ? 'Mark unread: ' : 'Mark read: ') + item.name"
           (click)="mark(item)"
         >
-          {{ item.read ? 'Unread' : 'Read' }}
+          {{ item.read ? 'Mark unread' : 'Mark read' }}
         </button>
       </ng-template>
     </main>

@@ -149,6 +149,9 @@ export class ReadingService {
   readonly loaded = computed(() => this.heard());
   private readonly heard = signal(false);
 
+  /** Ones saved again before the queue was first read, for `requeue` then. */
+  private readonly savedAgain = new Set<string>();
+
   private uid?: string;
   private stop?: () => void;
 
@@ -161,6 +164,7 @@ export class ReadingService {
       this.uid = uid;
       this.items.set([]);
       this.heard.set(false);
+      this.savedAgain.clear();
       if (!uid) return;
       for (const { id, url } of this.waiting()) this.write(uid, id, url);
       this.store.remove(PENDING_LINKS_KEY);
@@ -171,6 +175,9 @@ export class ReadingService {
         (docs) => {
           this.items.set(docs.map((d) => toItem(d.id, d.data)));
           this.heard.set(true);
+          const again = [...this.savedAgain];
+          this.savedAgain.clear();
+          for (const id of again) this.requeue(id);
         },
         (err) => console.error('reading queue listener', err),
       );
@@ -258,7 +265,9 @@ export class ReadingService {
 
   /** Puts one saved again back to read, if it was cleared; one still in the queue is left as it is. */
   requeue(id: string): void {
-    if (this.heard() && !this.find(id)) this.setMany([id], { toRead: true, read: false });
+    // Until the queue is first read, nothing says whether it was cleared: it waits.
+    if (!this.heard()) this.savedAgain.add(id);
+    else if (!this.find(id)) this.setMany([id], { toRead: true, read: false });
   }
 
   private setMany(ids: readonly string[], fields: Data): void {
