@@ -200,6 +200,41 @@ describe('ReadingService', () => {
     expect(await reading.fetchArticle('a')).toBe('Sign in first.');
   });
 
+  it('clears what is read off the queue, keeping its record, and puts it back', async () => {
+    const { reading, db, user } = setup();
+    const kept = { kind: 'link', name: 'Seeds', textPath: 't', createdAt: stamp(1) };
+    db.load(QUEUE, [
+      { id: 'a', data: { ...kept, toRead: true, read: true } },
+      { id: 'b', data: { ...kept, toRead: true, read: false } },
+      { id: 'c', data: { ...kept, toRead: true, read: true } },
+    ]);
+    expect(reading.done().map((i) => i.id)).toEqual(['a', 'c']);
+    expect(reading.clearRead()).toEqual(['a', 'c']);
+    await Promise.resolve();
+    expect(reading.queue().map((i) => i.id)).toEqual(['b']);
+    const stored = await db.getDoc(`${QUEUE}/a`);
+    expect(stored).toMatchObject({ ...kept, toRead: false, read: true });
+    reading.putBack(['a', 'c']);
+    await Promise.resolve();
+    expect(reading.done().map((i) => i.id)).toEqual(['a', 'c']);
+
+    // Saved again from the Reader: a cleared one is back to read; one still here stays as it is.
+    reading.requeue('a');
+    await Promise.resolve();
+    expect(reading.find('a')?.read).toBe(true);
+    reading.clearRead();
+    await Promise.resolve();
+    reading.requeue('a');
+    await Promise.resolve();
+    expect(reading.find('a')?.read).toBe(false);
+    expect(reading.find('c')).toBeUndefined();
+    user.set(null);
+    TestBed.tick();
+    db.commit.mockClear();
+    reading.putBack(['c']);
+    expect(db.commit).not.toHaveBeenCalled();
+  });
+
   it('knows a link', () => {
     expect(linkOf('http://a.test/b')?.hostname).toBe('a.test');
     expect(linkOf('ftp://a.test')).toBeUndefined();

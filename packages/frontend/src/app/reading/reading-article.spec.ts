@@ -251,9 +251,9 @@ describe('ReadingArticle', () => {
 
   it('says one is not here only once the queue has been read', async () => {
     const { el, db, harness } = await open(undefined, { held: true });
-    expect(el.textContent).not.toContain('not on this device');
+    expect(el.textContent).not.toContain('not in your reading queue');
     db.serve(QUEUE);
     await harness.fixture.whenStable();
-    expect(el.textContent).toContain('This article is not on this device.');
+    expect(el.textContent).toContain('This is not in your reading queue.');
   });
 });
