@@ -112,7 +112,7 @@ function setup(session: Storage | null = memoryStorage(), local: Storage | null 
   const modules = new FakeModules();
   modules.set('reader', true);
   const notes = new FakeNotes();
-  const reading = { save: vi.fn((_url: string) => 'att1') };
+  const reading = { save: vi.fn((_url: string) => 'att1'), requeue: vi.fn() };
   const user = signal<User | null | undefined>({ uid: 'u1' } as User);
   const settings = new FakeSettingsApi();
   TestBed.configureTestingModule({
@@ -628,8 +628,11 @@ describe('ItemsService (#162)', () => {
     expect(items.find('a')?.attachmentId).toBe('att1');
     items.setSaved('a', false);
     expect(db.set.mock.lastCall![1]).toEqual({ saved: false, updatedAt: aServerTime });
+    expect(reading.requeue).not.toHaveBeenCalled();
     items.setSaved('b', true);
     expect(reading.save).toHaveBeenCalledTimes(1);
+    // Saved again: back in the queue if it was cleared (2026-12-26).
+    expect(reading.requeue).toHaveBeenCalledExactlyOnceWith('old');
   });
 
   it('files an article in the garden as a clipping, once, and asks for reader mode', async () => {

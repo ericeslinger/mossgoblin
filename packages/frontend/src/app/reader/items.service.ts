@@ -1124,7 +1124,8 @@ export class ItemsService {
   /**
    * Saves one for later, or unsaves it. Saving also puts its link in the
    * reading queue (#163), once, so the server fetches the page's text
-   * and search_attachments finds it; unsaving leaves that record.
+   * and search_attachments finds it; unsaving leaves that record, and
+   * saving again puts it back in the queue if it was cleared (2026-12-26).
    */
   setSaved(id: string, saved: boolean): void {
     const uid = this.auth.user()?.uid;
@@ -1132,6 +1133,7 @@ export class ItemsService {
     const item = this.find(id);
     const attachmentId =
       saved && item && !item.attachmentId && item.link ? this.reading.save(item.link) : undefined;
+    if (saved && item?.attachmentId) this.reading.requeue(item.attachmentId);
     this.local.update((l) => ({
       ...l,
       [id]: { ...l[id], saved, ...(attachmentId ? { attachmentId } : {}) },

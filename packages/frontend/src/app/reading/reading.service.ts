@@ -11,7 +11,7 @@ import {
 import { autoId, paths } from '@mossgoblin/schema';
 import { httpsCallable } from 'firebase/functions';
 import { AuthService } from '../auth.service';
-import { DB, type Query } from '../data/db';
+import { DB, type Data, type Query } from '../data/db';
 import { FIREBASE } from '../firebase';
 import { callableMessage } from '../platform/callable-message';
 import { LocalStore } from '../platform/local-store';
@@ -19,6 +19,9 @@ import { NOW, RANDOM_BYTES } from '../platform/platform';
 
 /** Links saved before the account was known, kept on the device. */
 export const PENDING_LINKS_KEY = 'goblin.pendingLinks';
+
+/** The most writes one batch takes, well under Firestore's 500. */
+const BATCH = 400;
 
 /** A week: what has waited this long unread is mentioned in Right Now. */
 export const WAITED_MS = 7 * 24 * 60 * 60 * 1000;
@@ -133,6 +136,10 @@ export class ReadingService {
     [...this.items()].sort((a, b) => (b.savedAt ?? Infinity) - (a.savedAt ?? Infinity)),
   );
   readonly unread = computed(() => this.queue().filter((i) => !i.read));
+  /** Read already: folded away under the queue, until cleared (2026-12-26). */
+  readonly done = computed(() => this.queue().filter((i) => i.read));
+  /** Whether that fold is open: kept while the app is, so an article opened from it comes back to it. */
+  readonly doneOpen = signal(false);
   /** Unread things saved a week ago or more, for Right Now. */
   readonly waited = computed(() =>
     this.unread().filter((i) => i.savedAt !== undefined && this.now() - i.savedAt >= WAITED_MS),
@@ -141,6 +148,9 @@ export class ReadingService {
   /** Whether the queue has been read once, so one not in it is not here. */
   readonly loaded = computed(() => this.heard());
   private readonly heard = signal(false);
+
+  /** Ones saved again before the queue was first read, for `requeue` then. */
+  private readonly savedAgain = new Set<string>();
 
   private uid?: string;
   private stop?: () => void;
@@ -154,6 +164,7 @@ export class ReadingService {
       this.uid = uid;
       this.items.set([]);
       this.heard.set(false);
+      this.savedAgain.clear();
       if (!uid) return;
       for (const { id, url } of this.waiting()) this.write(uid, id, url);
       this.store.remove(PENDING_LINKS_KEY);
@@ -164,6 +175,9 @@ export class ReadingService {
         (docs) => {
           this.items.set(docs.map((d) => toItem(d.id, d.data)));
           this.heard.set(true);
+          const again = [...this.savedAgain];
+          this.savedAgain.clear();
+          for (const id of again) this.requeue(id);
         },
         (err) => console.error('reading queue listener', err),
       );
@@ -230,6 +244,45 @@ export class ReadingService {
       return /Could not fetch|used up/.test(message)
         ? message
         : 'Could not fetch the page. Are you online?';
+    }
+  }
+
+  /**
+   * Takes everything read off the queue (Eric, 2026-12-26); returns the
+   * ids, for `putBack`. Only `toRead` goes: the record, its text and
+   * its file stay, so search still finds them.
+   */
+  clearRead(): string[] {
+    const ids = this.done().map((i) => i.id);
+    this.setMany(ids, { toRead: false });
+    return ids;
+  }
+
+  /** Puts cleared ones back, read as they were. */
+  putBack(ids: readonly string[]): void {
+    this.setMany(ids, { toRead: true });
+  }
+
+  /** Puts one saved again back to read, if it was cleared; one still in the queue is left as it is. */
+  requeue(id: string): void {
+    // Until the queue is first read, nothing says whether it was cleared: it waits.
+    if (!this.heard()) this.savedAgain.add(id);
+    else if (!this.find(id)) this.setMany([id], { toRead: true, read: false });
+  }
+
+  private setMany(ids: readonly string[], fields: Data): void {
+    const uid = this.auth.user()?.uid;
+    if (!uid) return;
+    for (let at = 0; at < ids.length; at += BATCH) {
+      void this.db
+        .commit(
+          ids.slice(at, at + BATCH).map((id) => ({
+            path: `${paths.attachments(uid)}/${id}`,
+            data: { ...fields, updatedAt: this.db.serverTime() },
+            merge: true,
+          })),
+        )
+        .catch((err) => console.error('reading queue not saved', err));
     }
   }
 

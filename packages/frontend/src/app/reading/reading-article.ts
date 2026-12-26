@@ -132,7 +132,7 @@ interface Wait {
           }
         </article>
       } @else if (reading.loaded()) {
-        <p class="muted">This article is not on this device. Open it online, or go back.</p>
+        <p class="muted">This is not in your reading queue.</p>
       }
     </main>
   `,

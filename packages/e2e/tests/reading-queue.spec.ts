@@ -37,10 +37,29 @@ test('save a link to read later, then mark it read', async ({ page }) => {
   await axe(page);
 
   await queue.getByRole('button', { name: /^Mark read:/ }).click();
-  await expect(queue.getByRole('button', { name: /^Mark unread:/ })).toBeVisible();
+  // Read, it folds away under the queue (2026-12-26).
+  await expect(queue.getByRole('listitem')).toHaveCount(0);
+  const fold = page.getByRole('button', { name: 'Read (1)', exact: true });
+  await fold.click();
+  const read = page.getByRole('list', { name: 'Read', exact: true });
+  await expect(read.getByRole('button', { name: /^Mark unread:/ })).toBeVisible();
+  await axe(page);
+
+  // Cleared, and put back; cleared again, it is gone for good.
+  const clear = page.getByRole('button', { name: 'Clear read' });
+  await clear.click();
+  await expect(page.getByRole('status')).toContainText('Cleared 1 from the queue.');
+  await expect(fold).toHaveCount(0);
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(read.getByRole('listitem')).toHaveCount(1);
+  await clear.click();
+  await expect(fold).toHaveCount(0);
   // The write lands before the page goes (2026-11-17, #312): a reload
   // within milliseconds of the tap lost such a write under load.
   await letItSave(page);
+  await page.goto('/reading');
+  await expect(page.getByText('Nothing saved to read.')).toBeVisible();
+  await expect(fold).toHaveCount(0);
   await page.goto('/home');
   await expect(tile).toContainText('Nothing waiting');
 });
@@ -75,7 +94,8 @@ test('a saved page is read in the app, its page a tap away; one that will not lo
   await page.getByRole('button', { name: 'Mark read' }).click();
   await expect(page.getByRole('button', { name: 'Mark unread' })).toBeVisible();
   await page.getByRole('link', { name: 'Reading queue', exact: true }).click();
-  await expect(queue.getByRole('button', { name: 'Mark unread: Three chairs' })).toBeVisible();
+  await page.getByRole('button', { name: 'Read (1)', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Mark unread: Three chairs' })).toBeVisible();
 
   // One the server cannot reach.
   await save('https://gone.invalid/page');

@@ -899,6 +899,16 @@ Save for later put it here and that article is at hand (`ItemsAtHand`,
 which starts none of the Reader's listeners). A link that turned out to
 be a PDF says so and opens as in the queue.
 
+*Read ones fold away, and clear (Eric, 2026-12-26).* What is read
+leaves the list for a closed "Read (3)" fold under it, as the shopping
+list's Bought, where it can be marked unread. Clear read, in the open
+fold, takes all of it off the queue at once, with Undo for eight
+seconds: `toRead` goes false and nothing else changes, so the record,
+its text and its file stay and `search_attachments` still finds them;
+`list_reading_queue` no longer lists it. An article saved for later
+again in the Reader after its link was cleared goes back in the queue,
+unread (`ReadingService.requeue`).
+
 **Google Drive links (#50, 2026-10-08).** A note keeps a Drive link as
 written; no Drive API or scope is used. `driveFile` (editor grammar)
 reads the file id from `docs.google.com/<kind>/d/<id>`,
